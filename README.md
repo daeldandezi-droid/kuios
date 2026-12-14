@@ -278,6 +278,27 @@ And to the **open source community** — every bug report, patch, and discussion
 
 ---
 
+## Release Schedule
+
+| Release | Target Date | Notes |
+|---------|-------------|-------|
+| **KuiOS 1.0.0** | **2027-01-07** | First stable release — built for vgmfw21m |
+| KuiOS 1.1.0 | TBD | Hardware enablement updates |
+| KuiOS 2.0.0 | TBD | New AI stack, updated kernel |
+
+> 📅 **Release 1.0.0: January 7, 2027** — dedicated to mom in Paraguay 🇵🇾
+
+### Build & Distribution
+
+| Platform | Method |
+|----------|--------|
+| **ISO Build** | GitHub Actions (Ubuntu runners) — **not macOS** |
+| **Artifacts** | Download from Actions: `kuios-1.0.0-x86_64.iso` |
+| **Packages (.kpkg)** | `kui-pkg` repo: `https://repo.kuios.org` (post-release) |
+| **Source** | `git clone https://github.com/daeldandezi-droid/kuios` |
+
+---
+
 ## License
 
 GPL-3.0-or-later — see individual files for details.

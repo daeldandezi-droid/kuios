@@ -9,12 +9,9 @@
     rust-overlay.url = "github:oxalica/rust-overlay";
     nur.url = "github:nix-community/NUR";
     kuios-pkgs.url = "github:kuios/kuios-pkgs";
-    # Linux kernel 7.3.8 from kernel.org via nixpkgs
-    linux-7_3_8.url = "github:NixOS/nixpkgs/nixos-unstable";
-    linux-7_3_8.flake = false;
   };
 
-  outputs = { self, nixpkgs, nixpkgs-stable, rust-overlay, nur, kuios-pkgs, linux-7_3_8, ... }:
+  outputs = { self, nixpkgs, nixpkgs-stable, rust-overlay, nur, kuios-pkgs, ... }:
     let
       # Supported systems
       systems = [ "x86_64-linux" "aarch64-linux" ];

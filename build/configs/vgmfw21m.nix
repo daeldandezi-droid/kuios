@@ -5,12 +5,77 @@
 {
   imports = [ <nixpkgs/nixos/modules/installer/scan/not-detected.nix> ];
 
-  # Boot loader (UKI - Unified Kernel Image)
+  # Boot loader (GRUB with KuiOS theme)
   boot.loader.systemd-boot.enable = false;
   boot.loader.efi.canTouchEfiVariables = true;
   boot.loader.generic-extractor-compatible = true;
+  boot.loader.grub = {
+    enable = true;
+    efiSupport = true;
+    efiInstallAsRemovable = true;
+    version = 2;
+    timeout = 5;
+    timeoutStyle = "menu";
+    copyKernels = true;
+    extraEntries = ''
+      # KuiOS 1.0.0 - Normal Boot
+      menuentry "KuiOS 1.0.0" --class kuios --class gnu-linux --class gnu --class os $menuentry_id_option 'kuios-normal' {
+        load_video
+        set gfxpayload=keep
+        insmod gzio
+        insmod part_gpt
+        insmod fat
+        search --no-floppy --fs-uuid --set=root $efi_uuid
+        echo 'Loading KuiOS 1.0.0...'
+        linux /EFI/kuios/vmlinuz-${kernelPackages.kernel.version} ${toString boot.kernelParams}
+        echo 'Loading initramfs...'
+        initrd /EFI/kuios/initramfs-${kernelPackages.kernel.version}.cpio.zst
+      }
 
-  # UKI configuration - uses kernel 7.3.8 from flake (passed via specialArgs)
+      # KuiOS 1.0.0 - Safe Mode
+      menuentry "KuiOS 1.0.0 (Safe Mode)" --class kuios --class gnu-linux --class gnu --class os $menuentry_id_option 'kuios-safe' {
+        load_video
+        set gfxpayload=keep
+        insmod gzio
+        insmod part_gpt
+        insmod fat
+        search --no-floppy --fs-uuid --set=root $efi_uuid
+        echo 'Loading KuiOS 1.0.0 Safe Mode...'
+        linux /EFI/kuios/vmlinuz-${kernelPackages.kernel.version} ${toString (boot.kernelParams ++ [ "nomodeset" "systemd.unit=emergency.target" "kui.safe=1" ])}
+        echo 'Loading initramfs...'
+        initrd /EFI/kuios/initramfs-${kernelPackages.kernel.version}.cpio.zst
+      }
+
+      # KuiOS 1.0.0 - Recovery/Debug
+      menuentry "KuiOS 1.0.0 (Recovery/Debug)" --class kuios --class gnu-linux --class gnu --class os $menuentry_id_option 'kuios-recovery' {
+        load_video
+        set gfxpayload=keep
+        insmod gzio
+        insmod part_gpt
+        insmod fat
+        search --no-floppy --fs-uuid --set=root $efi_uuid
+        echo 'Loading KuiOS 1.0.0 Recovery...'
+        linux /EFI/kuios/vmlinuz-${kernelPackages.kernel.version} ${toString (boot.kernelParams ++ [ "systemd.unit=rescue.target" "kui.debug=1" "loglevel=7" "rd.debug" ])}
+        echo 'Loading initramfs...'
+        initrd /EFI/kuios/initramfs-${kernelPackages.kernel.version}.cpio.zst
+      }
+
+      # KuiOS Settings / Firmware Setup
+      menuentry "KuiOS Settings (UEFI Firmware)" --class kuios --class settings $menuentry_id_option 'kuios-settings' {
+        fwsetup
+      }
+
+      # Memory Test
+      menuentry "Memory Test (memtest86+)" --class kuios --class memory-test $menuentry_id_option 'kuios-memtest' {
+        insmod part_gpt
+        insmod fat
+        search --no-floppy --fs-uuid --set=root $efi_uuid
+        linux /EFI/kuios/memtest.efi
+      }
+    '';
+  };
+
+  # Kernel 7.3.8 from flake (passed via specialArgs)
   boot.kernelPackages = kernelPackages;
 
   # Kernel command line (embedded in UKI)
@@ -168,6 +233,7 @@
     nvme-cli
     fwupd
     efibootmgr
+    memtest86plus
   ];
 
   # Firmware

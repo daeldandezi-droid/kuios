@@ -20,18 +20,39 @@ let
       mkdir -p $out/share/icons/hicolor/scalable/apps
       mkdir -p $out/share/pixmaps
       mkdir -p $out/share/kuios
+      mkdir -p $out/share/grub/fonts
+      mkdir -p $out/share/grub/themes/kuios
 
       # Copy wallpaper
       cp background.svg $out/share/backgrounds/kuios/default.svg
       cp background.png $out/share/backgrounds/kuios/default.png 2>/dev/null || true
 
+      # Copy GRUB background
+      cp grub-background.svg $out/share/backgrounds/kuios/grub-background.svg
+      # Convert to PNG for GRUB (using rsvg-convert if available, otherwise keep SVG)
+      command -v rsvg-convert >/dev/null && rsvg-convert -w 1920 -h 1080 grub-background.svg -o $out/share/backgrounds/kuios/grub-background.png || cp grub-background.svg $out/share/backgrounds/kuios/grub-background.png
+
+      # Copy splash for UKI fallback
+      cp background.svg $out/share/backgrounds/kuios/splash.svg
+      command -v rsvg-convert >/dev/null && rsvg-convert -w 1920 -h 1080 background.svg -o $out/share/backgrounds/kuios/splash.png || true
+
       # Copy icons
       cp kuios-logo.svg $out/share/icons/hicolor/scalable/apps/kuios.svg
       cp kuios-logo.png $out/share/pixmaps/kuios.png 2>/dev/null || true
 
+      # Copy GRUB theme
+      cp grub-background.svg $out/share/grub/themes/kuios/background.svg
+      command -v rsvg-convert >/dev/null && rsvg-convert -w 1920 -h 1080 grub-background.svg -o $out/share/grub/themes/kuios/background.png || true
+
+      # Create GRUB font (unicode.pf2) - use grub-mkfont if available, otherwise copy from grub package
+      if command -v grub-mkfont >/dev/null; then
+        grub-mkfont -o $out/share/grub/fonts/unicode.pf2 --range=0x0-0x7F,0x100-0x17F,0x180-0x24F,0x250-0x2FF,0x300-0x36F,0x370-0x3FF,0x400-0x47F,0x480-0x4FF,0x1E00-0x1EFF,0x2000-0x206F,0x2070-0x209F,0x20A0-0x20CF,0x2100-0x214F,0x2190-0x21FF,0x2200-0x22FF,0x2300-0x23FF,0x2460-0x24FF,0x2500-0x257F,0x2580-0x259F,0x25A0-0x25FF,0x2600-0x26FF,0x2700-0x27BF,0x2800-0x28FF,0x2C60-0x2C7F,0x2E80-0x2EFF,0x2F00-0x2FDF,0x2FF0-0x2FFF,0x3000-0x303F,0x3040-0x309F,0x30A0-0x30FF,0x3100-0x312F,0x3130-0x318F,0x3190-0x319F,0x31A0-0x31BF,0x31C0-0x31EF,0x31F0-0x31FF,0x3200-0x32FF,0x3300-0x33FF,0x3400-0x4DBF,0x4DC0-0x4DFF,0x4E00-0x9FFF,0xA000-0xA48F,0xA490-0xA4CF,0xAC00-0xD7AF,0xD800-0xDB7F,0xDB80-0xDBFF,0xDC00-0xDFFF,0xE000-0xF8FF,0xF900-0xFAFF,0xFB00-0xFB4F,0xFB50-0xFDFF,0xFE00-0xFE0F,0xFE10-0xFE1F,0xFE20-0xFE2F,0xFE30-0xFE4F,0xFE50-0xFE6F,0xFE70-0xFEFF,0xFF00-0xFFEF,0xFFF0-0xFFFF --size=16 /usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf 2>/dev/null || true
+      fi
+
       # Create version file
       echo "${kuiosVersion}" > $out/share/kuios/version
     '';
+    nativeBuildInputs = [ pkgs.librsvg pkgs.grub2 ];
   };
 
   # KuiOS GNOME Shell theme extension
@@ -69,10 +90,85 @@ in {
   };
 
   # ────────────────────────────────────────────────────────────
-  # BOOT & KERNEL (UKI) - Linux 7.3.8 from flake
+  # BOOT & KERNEL (GRUB) - Linux 7.3.8 from flake
   # ────────────────────────────────────────────────────────────
   boot.loader.generic-extractor-compatible = true;
   boot.loader.efi.canTouchEfiVariables = true;
+  boot.loader.grub = {
+    enable = true;
+    efiSupport = true;
+    efiInstallAsRemovable = true;
+    version = 2;
+    font = "${kuiosAssets}/share/grub/fonts/unicode.pf2";
+    theme = {
+      enable = true;
+      backgroundImage = "${kuiosAssets}/share/backgrounds/kuios/grub-background.png";
+      textColor = "#ffffff";
+      textColorHighlight = "#4a90d9";
+      borderColor = "#2a2a55";
+      menuBgColor = "#0a0a1a";
+      menuBgColorHighlight = "#1a1a3a";
+    };
+    configurationLimit = 20;
+    timeout = 5;
+    timeoutStyle = "menu";
+    extraEntries = ''
+      # KuiOS 1.0.0 - Normal Boot
+      menuentry "KuiOS 1.0.0" --class kuios --class gnu-linux --class gnu --class os $menuentry_id_option 'kuios-normal' {
+        load_video
+        set gfxpayload=keep
+        insmod gzio
+        insmod part_gpt
+        insmod fat
+        search --no-floppy --fs-uuid --set=root $efi_uuid
+        echo 'Loading KuiOS 1.0.0...'
+        linux /EFI/kuios/vmlinuz-${kernelPackages.kernel.version} ${toString boot.kernelParams}
+        echo 'Loading initramfs...'
+        initrd /EFI/kuios/initramfs-${kernelPackages.kernel.version}.cpio.zst
+      }
+
+      # KuiOS 1.0.0 - Safe Mode
+      menuentry "KuiOS 1.0.0 (Safe Mode)" --class kuios --class gnu-linux --class gnu --class os $menuentry_id_option 'kuios-safe' {
+        load_video
+        set gfxpayload=keep
+        insmod gzio
+        insmod part_gpt
+        insmod fat
+        search --no-floppy --fs-uuid --set=root $efi_uuid
+        echo 'Loading KuiOS 1.0.0 Safe Mode...'
+        linux /EFI/kuios/vmlinuz-${kernelPackages.kernel.version} ${toString (boot.kernelParams ++ [ "nomodeset" "systemd.unit=emergency.target" "kui.safe=1" ])}
+        echo 'Loading initramfs...'
+        initrd /EFI/kuios/initramfs-${kernelPackages.kernel.version}.cpio.zst
+      }
+
+      # KuiOS 1.0.0 - Recovery/Debug
+      menuentry "KuiOS 1.0.0 (Recovery/Debug)" --class kuios --class gnu-linux --class gnu --class os $menuentry_id_option 'kuios-recovery' {
+        load_video
+        set gfxpayload=keep
+        insmod gzio
+        insmod part_gpt
+        insmod fat
+        search --no-floppy --fs-uuid --set=root $efi_uuid
+        echo 'Loading KuiOS 1.0.0 Recovery...'
+        linux /EFI/kuios/vmlinuz-${kernelPackages.kernel.version} ${toString (boot.kernelParams ++ [ "systemd.unit=rescue.target" "kui.debug=1" "loglevel=7" "rd.debug" ])}
+        echo 'Loading initramfs...'
+        initrd /EFI/kuios/initramfs-${kernelPackages.kernel.version}.cpio.zst
+      }
+
+      # KuiOS Settings / Firmware Setup
+      menuentry "KuiOS Settings (UEFI Firmware)" --class kuios --class settings $menuentry_id_option 'kuios-settings' {
+        fwsetup
+      }
+
+      # Memory Test
+      menuentry "Memory Test (memtest86+)" --class kuios --class memory-test $menuentry_id_option 'kuios-memtest' {
+        insmod part_gpt
+        insmod fat
+        search --no-floppy --fs-uuid --set=root $efi_uuid
+        linux /EFI/kuios/memtest.efi
+      }
+    '';
+  };
 
   boot.kernelPackages = kernelPackages;
 
@@ -90,16 +186,9 @@ in {
     "splash"
   ];
 
-  # UKI generation
-  boot.loader.uki = {
-    enable = true;
-    outputDir = "/boot/efi/EFI/kuios";
-    name = "kuios";
-    kernelImage = "${boot.kernelPackages.kernel}/Image";
-    initrd = "/boot/initramfs.cpio.zst";
-    cmdline = boot.kernelParams;
-    splashImage = "${kuiosAssets}/share/backgrounds/kuios/splash.png";
-  };
+  # Copy kernel/initramfs to ESP for GRUB
+  boot.loader.grub.copyKernels = true;
+  boot.loader.grub.configurationName = "grub.cfg";
 
   # ────────────────────────────────────────────────────────────
   # FILESYSTEMS
@@ -446,6 +535,7 @@ in {
     fwupd
     efibootmgr
     sbsigntool
+    memtest86plus
     zstd
     jq
     yq

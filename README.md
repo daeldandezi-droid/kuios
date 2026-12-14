@@ -3,7 +3,29 @@
 [![Build Status](https://img.shields.io/badge/build-passing-brightgreen)]()
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue)]()
 
-KuiOS is a custom Linux distribution designed for the **vgmfw21m laptop** with native AI integration at the OS level. It features an Android-style package system (`.kpkg`), content-addressable storage, and a local AI inference daemon.
+> ⚠️ **CRITICAL WARNING — READ BEFORE FLASHING**
+>
+> **This ISO is built EXCLUSIVELY for the vgmfw21m laptop.**
+>
+> | If you boot/install on other hardware: | Result |
+> |---|---|
+> | ❌ Different CPU/GPU/NPU | **Bootloop** — kernel panics on missing drivers |
+> | ❌ Different NVMe/Storage | **Cannot mount root** — `kui.root=/dev/nvme0n1p2` fails |
+> | ❌ Different ACPI/EC | **Power/fan/thermal failure** — hardware damage risk |
+> | ❌ Install to internal disk | **ERASES YOUR OS** — partitions `/dev/nvme0n1p1` (EFI) + `p2` (root) |
+> | ❌ Reboot after failed boot | **Bootloop forever** — no fallback on other hardware |
+>
+> **Recovery:** If you accidentally boot this on wrong hardware:
+> 1. Force power off (hold power button 10s)
+> 2. Boot from Windows/Linux USB installer
+> 3. Reinstall your OS — KuiOS installer **will not run** on non-vgmfw21m
+>
+> ✅ **Safe to test:** QEMU with `-cpu host -device intel-npu` (see [Testing](#testing))
+> ✅ **Safe to flash:** ONLY on a physical **vgmfw21m laptop**
+>
+> ---
+>
+> KuiOS is a custom Linux distribution designed for the **vgmfw21m laptop** with native AI integration at the OS level. It features an Android-style package system (`.kpkg`), content-addressable storage, and a local AI inference daemon.
 
 ## Architecture Overview
 

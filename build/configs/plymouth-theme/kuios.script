@@ -1,0 +1,161 @@
+# KuiOS Plymouth Theme Script
+# Apple-inspired boot animation with AI neural network visualization
+
+Window.SetBackgroundTopColor(0.04, 0.04, 0.10);
+Window.SetBackgroundBottomColor(0.02, 0.02, 0.06);
+
+# Load assets
+background_image = Image("background.png");
+logo_image = Image("logo.png");
+spinner_image = Image("spinner.png");
+
+# Screen dimensions
+width = Window.GetWidth();
+height = Window.GetHeight();
+
+# Background
+bg_sprite = Sprite(background_image);
+bg_sprite.SetPosition(0, 0, -100);
+bg_sprite.SetSize(width, height);
+
+# Logo (centered, slightly above center)
+logo_x = (width - logo_image.GetWidth()) / 2;
+logo_y = (height - logo_image.GetHeight()) / 2 - 80;
+logo_sprite = Sprite(logo_image);
+logo_sprite.SetPosition(logo_x, logo_y, 10);
+
+# Spinner (below logo)
+spinner_x = (width - spinner_image.GetWidth()) / 2;
+spinner_y = logo_y + logo_image.GetHeight() + 40;
+spinner_sprite = Sprite(spinner_image);
+spinner_sprite.SetPosition(spinner_x, spinner_y, 10);
+
+# Version text
+version_font = Font("Inter", 18);
+version_text = "KuiOS 1.0.0";
+version_width = version_font.GetTextWidth(version_text);
+version_sprite = Sprite.Text(version_font, version_text, 1.0, 1.0, 1.0);
+version_sprite.SetPosition((width - version_width) / 2, spinner_y + spinner_image.GetHeight() + 30, 10);
+
+# Tagline
+tagline_font = Font("JetBrains Mono", 11);
+tagline_text = "AI-First Linux for vgmfw21m";
+tagline_width = tagline_font.GetTextWidth(tagline_text);
+tagline_sprite = Sprite.Text(tagline_font, tagline_text, 0.29, 0.56, 0.85);
+tagline_sprite.SetPosition((width - tagline_width) / 2, spinner_y + spinner_image.GetHeight() + 65, 10);
+
+# Neural network animation (floating particles)
+particles = [];
+particle_count = 12;
+for (i = 0; i < particle_count; i++) {
+  p = {};
+  p.sprite = Sprite(Text.Font("JetBrains Mono", 14).Render("●", 0.29, 0.56, 0.85));
+  p.x = Math.Random(0.2 * width, 0.8 * width);
+  p.y = Math.Random(0.3 * height, 0.7 * height);
+  p.vx = Math.Random(-0.3, 0.3);
+  p.vy = Math.Random(-0.3, 0.3);
+  p.alpha = Math.Random(0.2, 0.6);
+  p.sprite.SetPosition(p.x, p.y, 5);
+  p.sprite.SetOpacity(p.alpha);
+  particles[i] = p;
+}
+
+# Connections between nearby particles
+connection_sprites = [];
+
+# Animation state
+angle = 0;
+spinner_angle = 0;
+pulse_phase = 0;
+
+fun update_particles() {
+  for (i = 0; i < particle_count; i++) {
+    p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+
+    # Bounce off edges
+    if (p.x < 0.15 * width || p.x > 0.85 * width) p.vx = -p.vx;
+    if (p.y < 0.25 * height || p.y > 0.75 * height) p.vy = -p.vy;
+
+    p.sprite.SetPosition(p.x, p.y);
+  }
+
+  # Update connections
+  for (i = 0; i < particle_count; i++) {
+    for (j = i + 1; j < particle_count; j++) {
+      dx = particles[i].x - particles[j].x;
+      dy = particles[i].y - particles[j].y;
+      dist = Math.Sqrt(dx * dx + dy * dy);
+
+      if (dist < 180) {
+        if (!connection_sprites[i * particle_count + j]) {
+          conn = Sprite();
+          conn.SetPosition(0, 0, 4);
+          connection_sprites[i * particle_count + j] = conn;
+        }
+        conn = connection_sprites[i * particle_count + j];
+        conn.SetSize(dist, 1);
+        conn.SetPosition(particles[j].x, particles[j].y);
+        conn.SetAngle(Math.Atan2(dy, dx));
+        conn.SetOpacity(0.15 * (1.0 - dist / 180.0));
+      } else if (connection_sprites[i * particle_count + j]) {
+        connection_sprites[i * particle_count + j].SetOpacity(0);
+      }
+    }
+  }
+}
+
+fun animate_spinner() {
+  spinner_angle += 3.5;
+  spinner_sprite.SetAngle(spinner_angle * Math.Pi / 180);
+}
+
+fun pulse_logo() {
+  pulse_phase += 0.02;
+  scale = 1.0 + 0.03 * Math.Sin(pulse_phase);
+  logo_sprite.SetScale(scale, scale);
+}
+
+fun update_progress() {
+  # Update based on boot progress
+  progress = Plymouth.GetProgress();
+  if (progress >= 0) {
+    # Could add progress bar here
+  }
+}
+
+# Main animation loop
+fun refresh_callback() {
+  animate_spinner();
+  pulse_logo();
+  update_particles();
+  update_progress();
+}
+
+# Start animation
+Plymouth.SetRefreshFunction(refresh_callback);
+
+# Message handling
+fun message_callback(text) {
+  # Could show status messages
+}
+
+fun quit_callback() {
+  # Fade out
+  for (i = 0; i < 30; i++) {
+    opacity = 1.0 - i / 30.0;
+    logo_sprite.SetOpacity(opacity);
+    spinner_sprite.SetOpacity(opacity);
+    version_sprite.SetOpacity(opacity);
+    tagline_sprite.SetOpacity(opacity);
+    for (j = 0; j < particle_count; j++) {
+      particles[j].sprite.SetOpacity(particles[j].alpha * opacity);
+    }
+    Plymouth.Update();
+    Time.Sleep(16);
+  }
+}
+
+Plymouth.SetMessageFunction(message_callback);
+Plymouth.SetQuitFunction(quit_callback);

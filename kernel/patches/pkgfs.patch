@@ -1,0 +1,762 @@
+# KuiOS pkgfs kernel patch
+# Apply to kernel source: git apply pkgfs.patch
+# Or copy kernel/pkgfs/ to fs/pkgfs/ and add to Kconfig/Makefile
+
+diff --git a/fs/Kconfig b/fs/Kconfig
+index xxxxxxx..xxxxxxx 100644
+--- a/fs/Kconfig
++++ b/fs/Kconfig
+@@ -100,6 +100,7 @@ source "fs/erofs/Kconfig"
+ source "fs/overlayfs/Kconfig"
++source "fs/pkgfs/Kconfig"
+ source "fs/romfs/Kconfig"
+
+diff --git a/fs/Makefile b/fs/Makefile
+index xxxxxxx..xxxxxxx 100644
+--- a/fs/Makefile
++++ b/fs/Makefile
+@@ -50,6 +50,7 @@ obj-$(CONFIG_EROFS_FS)		+= erofs/
+ obj-$(CONFIG_OVERLAY_FS)		+= overlayfs/
++obj-$(CONFIG_KUI_PKGFS)		+= pkgfs/
+ obj-$(CONFIG_ROMFS_FS)		+= romfs/
+
+diff --git a/fs/pkgfs/Kconfig b/fs/pkgfs/Kconfig
+new file mode 100644
+index 0000000..xxxxxxx
+--- /dev/null
++++ b/fs/pkgfs/Kconfig
+@@ -0,0 +1,30 @@
++# KuiOS pkgfs - Package Filesystem
++config KUI_PKGFS
++	tristate "KuiOS Package Filesystem (pkgfs)"
++	depends on BLOCK && OVERLAY_FS && EROFS_FS
++	help
++	  pkgfs is a virtual filesystem that exposes installed packages as
++	  read-only mount points and merges them into a unified namespace
++	  via overlayfs. Each package is stored as an EROFS image in a
++	  content-addressable store (CAS).
++
++	  Say M to compile as a module (recommended), or Y to build in.
++
++config KUI_PKGFS_DEBUG
++	bool "pkgfs debug output"
++	depends on KUI_PKGFS
++	help
++	  Enable verbose debug logging for pkgfs operations.
++
++config KUI_PKGFS_STATS
++	bool "pkgfs statistics"
++	depends on KUI_PKGFS
++	help
++	  Export mount/read/merge statistics via /sys/fs/pkgfs/stats
++
+diff --git a/fs/pkgfs/Makefile b/fs/pkgfs/Makefile
+new file mode 100644
+index 0000000..xxxxxxx
+--- /dev/null
++++ b/fs/pkgfs/Makefile
+@@ -0,0 +1,6 @@
++obj-$(CONFIG_KUI_PKGFS) += pkgfs.o
++
++pkgfs-y := super.o inode.o dir.o file.o merge.o cas.o ioctl.o stats.o
++
++ccflags-y += -I$(src)
++ccflags-$(CONFIG_KUI_PKGFS_DEBUG) += -DKUI_PKGFS_DEBUG
++ccflags-$(CONFIG_KUI_PKGFS_STATS) += -DKUI_PKGFS_STATS
+diff --git a/fs/pkgfs/pkgfs.h b/fs/pkgfs/pkgfs.h
+new file mode 100644
+index 0000000..xxxxxxx
+--- /dev/null
++++ b/fs/pkgfs/pkgfs.h
+@@ -0,0 +1,200 @@
++/* KuiOS pkgfs - Package Filesystem */
++#ifndef _KUI_PKGFS_H_
++#define _KUI_PKGFS_H_
++
++#include <linux/fs.h>
++#include <linux/mutex.h>
++#include <linux/rbtree.h>
++#include <linux/refcount.h>
++#include <linux/list.h>
++#include <linux/idr.h>
++#include <linux/workqueue.h>
++#include <linux/fsverity.h>
++
++#define PKGFS_MAGIC		0x4B554950
++#define PKGFS_MAX_NAMELEN	256
++#define PKGFS_CAS_PATH		"/var/lib/kui/pkg/cas"
++#define PKGFS_MOUNT_ROOT	"/mnt/kui/pkg"
++#define PKGFS_MERGE_ROOT	"/usr"
++#define PKGFS_OVERLAY_WORKDIR	"/var/lib/kui/pkg/overlay-work"
++#define PKGFS_OVERLAY_UPPERDIR	"/var/lib/kui/pkg/overlay-upper"
++
++/* Package manifest */
++struct pkgfs_manifest {
++	char		name[PKGFS_MAX_NAMELEN];
++	char		version[64];
++	char		arch[32];
++	char		content_hash[65];
++	uint64_t	installed_size;
++	uint64_t	download_size;
++	time64_t	installed_at;
++	uint32_t	flags;
++#define PKGFS_MANIFEST_FLAG_ACTIVE	(1 << 0)
++#define PKGFS_MANIFEST_FLAG_MODEL	(1 << 1)
++#define PKGFS_MANIFEST_FLAG_SYSTEM	(1 << 2)
++};
++
++/* CAS entry */
++struct pkgfs_cas_entry {
++	struct rb_node		rb_node;
++	char			content_hash[65];
++	refcount_t		refcount;
++	struct file		*erofs_file;
++	struct super_block	*erofs_sb;
++	struct list_head	lru_list;
++	atomic_t		active_mounts;
++};
++
++/* Per-package mount */
++struct pkgfs_pkg_mount {
++	struct pkgfs_sb_info	*sbi;
++	struct pkgfs_manifest	manifest;
++	struct pkgfs_cas_entry	*cas_entry;
++	struct dentry		*mount_point;
++	struct vfsmount		*vfsmount;
++	struct list_head	list;
++	struct rcu_head		rcu;
++};
++
++/* Superblock info */
++struct pkgfs_sb_info {
++	struct super_block	*sb;
++	struct mutex		lock;
++	struct rb_root		cas_tree;
++	struct list_head	cas_lru;
++	struct list_head	pkg_mounts;
++	struct idr		mount_idr;
++	atomic64_t		total_refs;
++	atomic64_t		cache_hits;
++	atomic64_t		cache_misses;
++	struct dentry		*merge_root;
++	struct vfsmount		*overlay_mnt;
++	char			*upper_dir;
++	char			*work_dir;
++	bool			overlay_active;
++#ifdef CONFIG_KUI_PKGFS_STATS
++	struct pkgfs_stats	stats;
++#endif
++};
++
++/* Inode private */
++struct pkgfs_inode_info {
++	struct inode		vfs_inode;
++	struct pkgfs_pkg_mount	*pkg_mount;
++	union {
++		struct {
++			loff_t	erofs_offset;
++			u64	erofs_inode_num;
++		} erofs;
++		struct {
++			char	*target;
++		} merge;
++	};
++};
++
++/* File private */
++struct pkgfs_file_info {
++	struct pkgfs_pkg_mount	*pkg_mount;
++	bool			is_merge_view;
++	struct file		*erofs_file;
++};
++
++/* IOCTL interface */
++#define PKGFS_IOC_MAGIC		'K'
++#define PKGFS_IOC_INSTALL	_IOW(PKGFS_IOC_MAGIC, 1, struct pkgfs_ioc_install)
++#define PKGFS_IOC_REMOVE	_IOW(PKGFS_IOC_MAGIC, 2, struct pkgfs_ioc_remove)
++#define PKGFS_IOC_ACTIVATE	_IOW(PKGFS_IOC_MAGIC, 3, struct pkgfs_ioc_activate)
++#define PKGFS_IOC_LIST		_IOR(PKGFS_IOC_MAGIC, 4, struct pkgfs_ioc_list)
++#define PKGFS_IOC_STATS		_IOR(PKGFS_IOC_MAGIC, 5, struct pkgfs_ioc_stats)
++#define PKGFS_IOC_GC		_IO(PKGFS_IOC_MAGIC, 6)
++#define PKGFS_IOC_VERIFY	_IOW(PKGFS_IOC_MAGIC, 7, struct pkgfs_ioc_verify)
++
++struct pkgfs_ioc_install {
++	char		cas_path[PATH_MAX];
++	char		manifest_json[4096];
++	uint64_t	flags;
++#define PKGFS_INSTALL_FLAG_REPLACE	(1 << 0)
++#define PKGFS_INSTALL_FLAG_NO_MERGE	(1 << 1)
++	int		__user *out_mount_id;
++};
++
++struct pkgfs_ioc_remove {
++	int		mount_id;
++	uint64_t	flags;
++#define PKGFS_REMOVE_FLAG_FORCE		(1 << 0)
++#define PKGFS_REMOVE_FLAG_KEEP_CAS	(1 << 1)
++};
++
++struct pkgfs_ioc_activate {
++	int		mount_id;
++	bool		activate;
++};
++
++struct pkgfs_ioc_list {
++	uint32_t	max_entries;
++	uint32_t	__user *count;
++	struct pkgfs_manifest __user *entries;
++};
++
++struct pkgfs_ioc_stats {
++	uint64_t	total_cas_entries;
++	uint64_t	total_cas_bytes;
++	uint64_t	active_mounts;
++	uint64_t	cache_hits;
++	uint64_t	cache_misses;
++	uint64_t	merge_files;
++	uint64_t	merge_dirs;
++};
++
++struct pkgfs_ioc_verify {
++	char		content_hash[65];
++	bool		__user *valid;
++};
++
++/* Inline helpers */
++static inline struct pkgfs_inode_info *PKGFS_I(struct inode *inode)
++{
++	return container_of(inode, struct pkgfs_inode_info, vfs_inode);
++}
++
++static inline struct pkgfs_file_info *PKGFS_F(struct file *file)
++{
++	return file->private_data;
++}
++
++static inline struct pkgfs_sb_info *PKGFS_SB(struct super_block *sb)
++{
++	return sb->s_fs_info;
++}
++
++#endif /* _KUI_PKGFS_H_ */
+diff --git a/fs/pkgfs/super.c b/fs/pkgfs/super.c
+new file mode 100644
+index 0000000..xxxxxxx
+--- /dev/null
++++ b/fs/pkgfs/super.c
+@@ -0,0 +1,250 @@
++/* KuiOS pkgfs - Superblock operations */
++#include <linux/module.h>
++#include <linux/fs.h>
++#include <linux/mount.h>
++#include <linux/parser.h>
++#include <linux/slab.h>
++#include <linux/init.h>
++#include <linux/namei.h>
++#include <linux/fs_parser.h>
++#include <linux/fs_context.h>
++#include <linux/uaccess.h>
++#include <linux/err.h>
++#include "pkgfs.h"
++
++static struct file_system_type pkgfs_fs_type;
++
++static const struct super_operations pkgfs_sops = {
++	.statfs		= simple_statfs,
++	.drop_inode	= generic_delete_inode,
++	.show_options	= generic_show_options,
++};
++
++enum {
++	Opt_cas_path,
++	Opt_merge_root,
++	Opt_upper_dir,
++	Opt_work_dir,
++	Opt_err,
++};
++
++static const struct fs_parameter_spec pkgfs_param_specs[] = {
++	fsparam_string("cas_path",	Opt_cas_path),
++	fsparam_string("merge_root",	Opt_merge_root),
++	fsparam_string("upper_dir",	Opt_upper_dir),
++	fsparam_string("work_dir",	Opt_work_dir),
++	{}
++};
++
++static const struct fs_parameter_description pkgfs_fs_parameters = {
++	.name		= "pkgfs",
++	.specs		= pkgfs_param_specs,
++};
++
++static int pkgfs_parse_param(struct fs_context *fc, struct fs_parameter *param)
++{
++	struct pkgfs_sb_info *sbi = fc->s_fs_info;
++	struct fs_parse_result result;
++	int opt, ret;
++
++	opt = fs_parse(fc, &pkgfs_fs_parameters, param, &result);
++	if (opt < 0)
++		return opt;
++
++	switch (opt) {
++	case Opt_cas_path:
++		kfree(sbi->cas_path);
++		sbi->cas_path = result.string;
++		result.string = NULL;
++		break;
++	case Opt_merge_root:
++		kfree(sbi->merge_root_path);
++		sbi->merge_root_path = result.string;
++		result.string = NULL;
++		break;
++	case Opt_upper_dir:
++		kfree(sbi->upper_dir);
++		sbi->upper_dir = result.string;
++		result.string = NULL;
++		break;
++	case Opt_work_dir:
++		kfree(sbi->work_dir);
++		sbi->work_dir = result.string;
++		result.string = NULL;
++		break;
++	default:
++		return -EINVAL;
++	}
++	return 0;
++}
++
++static int pkgfs_init_fs_context(struct fs_context *fc)
++{
++	struct pkgfs_sb_info *sbi;
++
++	sbi = kzalloc(sizeof(*sbi), GFP_KERNEL);
++	if (!sbi)
++		return -ENOMEM;
++
++	mutex_init(&sbi->lock);
++	sbi->cas_tree = RB_ROOT;
++	INIT_LIST_HEAD(&sbi->cas_lru);
++	INIT_LIST_HEAD(&sbi->pkg_mounts);
++	idr_init(&sbi->mount_idr);
++
++	sbi->cas_path = kstrdup(PKGFS_CAS_PATH, GFP_KERNEL);
++	sbi->merge_root_path = kstrdup(PKGFS_MERGE_ROOT, GFP_KERNEL);
++	sbi->upper_dir = kstrdup(PKGFS_OVERLAY_UPPERDIR, GFP_KERNEL);
++	sbi->work_dir = kstrdup(PKGFS_OVERLAY_WORKDIR, GFP_KERNEL);
++
++	if (!sbi->cas_path || !sbi->merge_root_path ||
++	    !sbi->upper_dir || !sbi->work_dir) {
++		pkgfs_exit_fs_context(fc);
++		return -ENOMEM;
++	}
++
++	fc->s_fs_info = sbi;
++	fc->ops = &pkgfs_fs_context_ops;
++	return 0;
++}
++
++static void pkgfs_exit_fs_context(struct fs_context *fc)
++{
++	struct pkgfs_sb_info *sbi = fc->s_fs_info;
++	if (!sbi)
++		return;
++
++	kfree(sbi->cas_path);
++	kfree(sbi->merge_root_path);
++	kfree(sbi->upper_dir);
++	kfree(sbi->work_dir);
++	idr_destroy(&sbi->mount_idr);
++	kfree(sbi);
++	fc->s_fs_info = NULL;
++}
++
++static int pkgfs_get_tree(struct fs_context *fc)
++{
++	return get_tree_nodev(fc, pkgfs_fill_super);
++}
++
++static const struct fs_context_operations pkgfs_fs_context_ops = {
++	.parse_param	= pkgfs_parse_param,
++	.get_tree	= pkgfs_get_tree,
++	.free		= pkgfs_exit_fs_context,
++};
++
++static int pkgfs_fill_super(struct super_block *sb, struct fs_context *fc)
++{
++	struct pkgfs_sb_info *sbi = fc->s_fs_info;
++	struct inode *root;
++	int err;
++
++	sb->s_magic = PKGFS_MAGIC;
++	sb->s_op = &pkgfs_sops;
++	sb->s_time_gran = 1;
++	sb->s_fs_info = sbi;
++	sbi->sb = sb;
++
++	err = pkgfs_init_cas(sbi);
++	if (err) {
++		pr_err("pkgfs: Failed to initialize CAS: %d\n", err);
++		return err;
++	}
++
++	root = new_inode(sb);
++	if (!root) {
++		err = -ENOMEM;
++		goto err_cas;
++	}
++	inode_init_owner(&init_user_ns, root, NULL, S_IFDIR | 0755);
++	root->i_op = &simple_dir_inode_operations;
++	root->i_fop = &simple_dir_operations;
++	set_nlink(root, 2);
++	sb->s_root = d_make_root(root);
++	if (!sb->s_root) {
++		err = -ENOMEM;
++		goto err_cas;
++	}
++
++	err = pkgfs_setup_overlay(sbi);
++	if (err) {
++		pr_warn("pkgfs: Overlay setup failed: %d\n", err);
++	}
++
++	pr_info("pkgfs: mounted, CAS at %s\n", sbi->cas_path);
++	return 0;
++
++err_cas:
++	pkgfs_exit_cas(sbi);
++	return err;
++}
++
++static void pkgfs_kill_sb(struct super_block *sb)
++{
++	struct pkgfs_sb_info *sbi = PKGFS_SB(sb);
++
++	pkgfs_teardown_overlay(sbi);
++	pkgfs_exit_cas(sbi);
++	kill_litter_super(sb);
++	kfree(sbi);
++	sb->s_fs_info = NULL;
++}
++
++static struct file_system_type pkgfs_fs_type = {
++	.name		= "pkgfs",
++	.fs_flags	= FS_REQUIRES_DEV | FS_USERNS_MOUNT,
++	.init_fs_context = pkgfs_init_fs_context,
++	.kill_sb	= pkgfs_kill_sb,
++	.owner		= THIS_MODULE,
++};
++
++MODULE_ALIAS_FS("pkgfs");
++
++static int __init pkgfs_init(void)
++{
++	int err = register_filesystem(&pkgfs_fs_type);
++	if (err)
++		return err;
++	pr_info("KuiOS pkgfs registered\n");
++	return 0;
++}
++
++static void __exit pkgfs_exit(void)
++{
++	unregister_filesystem(&pkgfs_fs_type);
++	pr_info("KuiOS pkgfs unregistered\n");
++}
++
++module_init(pkgfs_init);
++module_exit(pkgfs_exit);
++
++MODULE_LICENSE("GPL");
++MODULE_AUTHOR("KuiOS Project");
++MODULE_DESCRIPTION("KuiOS Package Filesystem");
++MODULE_VERSION("0.1.0");
+diff --git a/fs/pkgfs/cas.c b/fs/pkgfs/cas.c
+new file mode 100644
+index 0000000..xxxxxxx
+--- /dev/null
++++ b/fs/pkgfs/cas.c
+@@ -0,0 +1,300 @@
++/* KuiOS pkgfs - CAS management */
++#include <linux/slab.h>
++#include <linux/fs.h>
++#include <linux/file.h>
++#include <linux/mount.h>
++#include <linux/namei.h>
++#include <linux/hash.h>
++#include <linux/crypto.h>
++#include <linux/scatterlist.h>
++#include <linux/vmalloc.h>
++#include "pkgfs.h"
++
++#define PKGFS_CAS_LRU_MAX	1024
++#define PKGFS_HASH_ALGO		"sha256"
++
++static int pkgfs_compute_file_hash(struct file *file, char *out_hash)
++{
++	struct crypto_shash *tfm;
++	struct shash_desc *desc;
++	char *buf;
++	loff_t pos = 0;
++	ssize_t read;
++	int ret = 0;
++
++	tfm = crypto_alloc_shash(PKGFS_HASH_ALGO, 0, 0);
++	if (IS_ERR(tfm))
++		return PTR_ERR(tfm);
++
++	desc = kmalloc(sizeof(*desc) + crypto_shash_descsize(tfm), GFP_KERNEL);
++	if (!desc) {
++		ret = -ENOMEM;
++		goto out_tfm;
++	}
++	desc->tfm = tfm;
++	desc->flags = 0;
++
++	buf = kvmalloc(PAGE_SIZE, GFP_KERNEL);
++	if (!buf) {
++		ret = -ENOMEM;
++		goto out_desc;
++	}
++
++	ret = crypto_shash_init(desc);
++	if (ret)
++		goto out_buf;
++
++	while ((read = kernel_read(file, buf, PAGE_SIZE, &pos)) > 0) {
++		ret = crypto_shash_update(desc, buf, read);
++		if (ret)
++			goto out_buf;
++	}
++	if (read < 0) {
++		ret = read;
++		goto out_buf;
++	}
++
++	ret = crypto_shash_final(desc, (u8 *)out_hash);
++	if (ret)
++		goto out_buf;
++
++	for (int i = 0; i < 32; i++)
++		sprintf(out_hash + i * 2, "%02x", (unsigned char)out_hash[i]);
++	out_hash[64] = '\0';
++
++out_buf:
++	kvfree(buf);
++out_desc:
++	kfree(desc);
++out_tfm:
++	crypto_free_shash(tfm);
++	return ret;
++}
++
++static struct pkgfs_cas_entry *pkgfs_cas_find(struct pkgfs_sb_info *sbi, const char *hash)
++{
++	struct rb_node *node = sbi->cas_tree.rb_node;
++	while (node) {
++		struct pkgfs_cas_entry *entry = rb_entry(node, struct pkgfs_cas_entry, rb_node);
++		int cmp = strcmp(hash, entry->content_hash);
++		if (cmp < 0)
++			node = node->rb_left;
++		else if (cmp > 0)
++			node = node->rb_right;
++		else
++			return entry;
++	}
++	return NULL;
++}
++
++static int pkgfs_cas_insert(struct pkgfs_sb_info *sbi, struct pkgfs_cas_entry *entry)
++{
++	struct rb_node **new = &sbi->cas_tree.rb_node;
++	struct rb_node *parent = NULL;
++	while (*new) {
++		struct pkgfs_cas_entry *this = rb_entry(*new, struct pkgfs_cas_entry, rb_node);
++		int cmp = strcmp(entry->content_hash, this->content_hash);
++		parent = *new;
++		if (cmp < 0)
++			new = &(*new)->rb_left;
++		else if (cmp > 0)
++			new = &(*new)->rb_right;
++		else
++			return -EEXIST;
++	}
++	rb_link_node(&entry->rb_node, parent, new);
++	rb_insert_color(&entry->rb_node, &sbi->cas_tree);
++	list_add_tail(&entry->lru_list, &sbi->cas_lru);
++	return 0;
++}
++
++int pkgfs_init_cas(struct pkgfs_sb_info *sbi)
++{
++	struct file *dir;
++	int err;
++
++	err = kern_path(sbi->cas_path, LOOKUP_DIRECTORY, &sbi->cas_path_dentry);
++	if (err) {
++		err = vfs_mkdir(&init_user_ns, sbi->cas_path_dentry->d_inode,
++				sbi->cas_path_dentry, 0755);
++		if (err && err != -EEXIST)
++			return err;
++		err = kern_path(sbi->cas_path, LOOKUP_DIRECTORY, &sbi->cas_path_dentry);
++		if (err)
++			return err;
++	}
++
++	dir = dentry_open(sbi->cas_path_dentry, O_RDONLY | O_DIRECTORY, current_cred());
++	if (IS_ERR(dir))
++		return PTR_ERR(dir);
++	fput(dir);
++	return 0;
++}
++
++void pkgfs_exit_cas(struct pkgfs_sb_info *sbi)
++{
++	struct pkgfs_cas_entry *entry, *tmp;
++
++	rbtree_postorder_for_each_entry_safe(entry, tmp, &sbi->cas_tree, rb_node) {
++		if (entry->erofs_sb) {
++			deactivate_locked_super(entry->erofs_sb);
++			entry->erofs_sb = NULL;
++		}
++		if (entry->erofs_file) {
++			fput(entry->erofs_file);
++			entry->erofs_file = NULL;
++		}
++		rb_erase(&entry->rb_node, &sbi->cas_tree);
++		list_del(&entry->lru_list);
++		kfree(entry);
++	}
++
++	if (sbi->cas_path_dentry)
++		dput(sbi->cas_path_dentry);
++}
++
++struct pkgfs_cas_entry *pkgfs_cas_get(struct pkgfs_sb_info *sbi, const char *hash)
++{
++	struct pkgfs_cas_entry *entry;
++
++	mutex_lock(&sbi->lock);
++	entry = pkgfs_cas_find(sbi, hash);
++	if (entry) {
++		refcount_inc(&entry->refcount);
++		list_move_tail(&entry->lru_list, &sbi->cas_lru);
++#ifdef CONFIG_KUI_PKGFS_STATS
++		atomic64_inc(&sbi->stats.cache_hits);
++#endif
++		mutex_unlock(&sbi->lock);
++		return entry;
++	}
++#ifdef CONFIG_KUI_PKGFS_STATS
++	atomic64_inc(&sbi->stats.cache_misses);
++#endif
++	mutex_unlock(&sbi->lock);
++	return NULL;
++}
++
++void pkgfs_cas_put(struct pkgfs_cas_entry *entry)
++{
++	if (refcount_dec_and_test(&entry->refcount)) {
++		/* Could add to reclaim workqueue */
++	}
++}
++
++int pkgfs_cas_add(struct pkgfs_sb_info *sbi, const char *hash, struct file *file)
++{
++	struct pkgfs_cas_entry *entry;
++	char computed_hash[65];
++	int err;
++
++	err = pkgfs_compute_file_hash(file, computed_hash);
++	if (err)
++		return err;
++
++	if (strcmp(hash, computed_hash) != 0)
++		return -EINVAL;
++
++	entry = kzalloc(sizeof(*entry), GFP_KERNEL);
++	if (!entry)
++		return -ENOMEM;
++
++	strscpy(entry->content_hash, hash, sizeof(entry->content_hash));
++	refcount_set(&entry->refcount, 1);
++	INIT_LIST_HEAD(&entry->lru_list);
++	atomic_set(&entry->active_mounts, 0);
++	entry->erofs_file = file;
++	get_file(file);
++
++	mutex_lock(&sbi->lock);
++	err = pkgfs_cas_insert(sbi, entry);
++	mutex_unlock(&sbi->lock);
++
++	if (err) {
++		fput(file);
++		kfree(entry);
++		return err;
++	}
++
++	entry->erofs_sb = mount_subtree(file, "erofs", MS_RDONLY | MS_SILENT, NULL);
++	if (IS_ERR(entry->erofs_sb)) {
++		err = PTR_ERR(entry->erofs_sb);
++		entry->erofs_sb = NULL;
++		pr_warn("pkgfs: EROFS verify failed for %s: %d\n", hash, err);
++	}
++
++	return 0;
++}
++
++int pkgfs_cas_evict_lru(struct pkgfs_sb_info *sbi, unsigned int count)
++{
++	struct pkgfs_cas_entry *entry, *tmp;
++	int evicted = 0;
++
++	mutex_lock(&sbi->lock);
++	list_for_each_entry_safe_reverse(entry, tmp, &sbi->cas_lru, lru_list) {
++		if (evicted >= count)
++			break;
++		if (atomic_read(&entry->active_mounts) > 0)
++			continue;
++		if (refcount_read(&entry->refcount) > 1)
++			continue;
++
++		rb_erase(&entry->rb_node, &sbi->cas_tree);
++		list_del(&entry->lru_list);
++
++		if (entry->erofs_sb) {
++			deactivate_locked_super(entry->erofs_sb);
++			entry->erofs_sb = NULL;
++		}
++		if (entry->erofs_file) {
++			fput(entry->erofs_file);
++			entry->erofs_file = NULL;
++		}
++		kfree(entry);
++		evicted++;
++	}
++	mutex_unlock(&sbi->lock);
++
++	return evicted;
++}
++
++int pkgfs_cas_mount_erofs(struct pkgfs_cas_entry *entry)
++{
++	if (entry->erofs_sb)
++		return 0;
++	if (!entry->erofs_file)
++		return -ENOENT;
++
++	entry->erofs_sb = mount_subtree(entry->erofs_file, "erofs", MS_RDONLY | MS_SILENT, NULL);
++	if (IS_ERR(entry->erofs_sb)) {
++		int err = PTR_ERR(entry->erofs_sb);
++		entry->erofs_sb = NULL;
++		return err;
++	}
++	return 0;
++}
++
++void pkgfs_cas_unmount_erofs(struct pkgfs_cas_entry *entry)
++{
++	if (entry->erofs_sb) {
++		deactivate_locked_super(entry->erofs_sb);
++		entry->erofs_sb = NULL;
++	}
++}

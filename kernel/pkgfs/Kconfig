@@ -1,0 +1,29 @@
+# KuiOS pkgfs - Package Filesystem
+# Provides read-only, content-addressable package mounts with overlay merge
+
+config KUI_PKGFS
+	tristate "KuiOS Package Filesystem (pkgfs)"
+	depends on BLOCK && OVERLAY_FS && EROFS_FS
+	help
+	  pkgfs is a virtual filesystem that exposes installed packages as
+	  read-only mount points and merges them into a unified namespace
+	  via overlayfs. Each package is stored as an EROFS image in a
+	  content-addressable store (CAS).
+
+	  This enables atomic package upgrades, rollback, and deduplication
+	  of shared files across packages.
+
+	  Say M to compile as a module (recommended), or Y to build in.
+
+config KUI_PKGFS_DEBUG
+	bool "pkgfs debug output"
+	depends on KUI_PKGFS
+	help
+	  Enable verbose debug logging for pkgfs operations.
+	  Useful during development.
+
+config KUI_PKGFS_STATS
+	bool "pkgfs statistics"
+	depends on KUI_PKGFS
+	help
+	  Export mount/read/merge statistics via /sys/fs/pkgfs/stats

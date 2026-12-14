@@ -1,0 +1,282 @@
+# GitHub Actions - Automated KuiOS Builds
+# Triggers on push to main, builds kernel, kui-pkg, kuid, creates ISO
+
+name: KuiOS Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Build type'
+        required: true
+        default: 'full'
+        type: choice
+        options:
+          - full
+          - kernel-only
+          - userspace-only
+
+env:
+  KERNEL_VERSION: "6.10"
+  TARGET_ARCH: "x86_64"
+
+jobs:
+  # ────────────────────────────────────────────────────────────
+  # KERNEL BUILD
+  # ────────────────────────────────────────────────────────────
+  build-kernel:
+    name: Build Kernel (vgmfw21m)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout KuiOS
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential bc flex bison libssl-dev libelf-dev \
+              dwarves zstd cpio kmod grub-efi-amd64-bin sbsigntool efibootmgr \
+              qemu-system-x86 ovmf
+
+      - name: Download kernel source
+        run: |
+          git clone --depth 1 --branch v${{ env.KERNEL_VERSION }} \
+            https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git kernel/src
+
+      - name: Apply KuiOS config
+        run: |
+          cd kernel/src
+          cp ../vgmfw21m.config .config.fragment
+          make defconfig
+          scripts/kconfig/merge_config.sh -m .config .config.fragment
+
+      - name: Build kernel
+        run: |
+          cd kernel/src
+          make -j$(nproc) KCFLAGS="-march=x86-64 -mtune=generic" 2>&1 | tee build.log
+
+      - name: Install modules
+        run: |
+          cd kernel/src
+          make INSTALL_MOD_PATH=../out modules_install
+
+      - name: Upload kernel artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernel-${{ env.TARGET_ARCH }}
+          path: |
+            kernel/out/kuios-kernel
+            kernel/out/lib/modules/
+          retention-days: 7
+
+  # ────────────────────────────────────────────────────────────
+  # BUILD kui-pkg (Rust)
+  # ────────────────────────────────────────────────────────────
+  build-kui-pkg:
+    name: Build kui-pkg
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools musl-dev pkg-config libsqlite3-dev libzstd-dev libssl-dev libsodium-dev
+
+      - name: Build kui-pkg
+        run: |
+          cd kui-pkg
+          cargo build --release --target x86_64-unknown-linux-musl
+
+      - name: Upload kui-pkg
+        uses: actions/upload-artifact@v4
+        with:
+          name: kui-pkg-${{ env.TARGET_ARCH }}
+          path: kui-pkg/target/x86_64-unknown-linux-musl/release/kui-pkg
+          retention-days: 7
+
+  # ────────────────────────────────────────────────────────────
+  # BUILD kuid (Rust with AI backends)
+  # ────────────────────────────────────────────────────────────
+  build-kuid:
+    name: Build kuid
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools musl-dev pkg-config \
+              libclang-dev llvm-dev cmake protobuf-compiler
+
+      - name: Build kuid
+        run: |
+          cd kuid
+          cargo build --release --target x86_64-unknown-linux-musl --features llama-cpp,onnxruntime
+
+      - name: Upload kuid
+        uses: actions/upload-artifact@v4
+        with:
+          name: kuid-${{ env.TARGET_ARCH }}
+          path: kuid/target/x86_64-unknown-linux-musl/release/kuid
+          retention-days: 7
+
+  # ────────────────────────────────────────────────────────────
+  # BUILD kui-init (C)
+  # ────────────────────────────────────────────────────────────
+  build-kui-init:
+    name: Build kui-init
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake build-essential libmount-dev libblkid-dev
+
+      - name: Build kui-init
+        run: |
+          cd kui-init
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j$(nproc)
+
+      - name: Upload kui-init
+        uses: actions/upload-artifact@v4
+        with:
+          name: kui-init-${{ env.TARGET_ARCH }}
+          path: |
+            kui-init/build/kui-init
+            kui-init/build/kui-hwdetect
+            kui-init/build/kui-fsck
+          retention-days: 7
+
+  # ────────────────────────────────────────────────────────────
+  # CREATE UKI & ISO
+  # ────────────────────────────────────────────────────────────
+  build-uki-iso:
+    name: Build UKI + ISO
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [build-kernel, build-kui-pkg, build-kuid, build-kui-init]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: *-${{ env.TARGET_ARCH }}
+          merge-multiple: true
+
+      - name: Create initramfs
+        run: |
+          mkdir -p initramfs/{bin,sbin,etc,proc,sys,dev,run,usr/lib/kui,mnt/kui/pkg,var/lib/kui/pkg}
+          cp artifacts/kui-init initramfs/init
+          cp artifacts/kui-hwdetect initramfs/usr/lib/kui/
+          cp artifacts/kui-fsck initramfs/usr/lib/kui/
+          cp artifacts/kui-pkg initramfs/usr/bin/
+          cp artifacts/kuid initramfs/usr/bin/
+
+          cat > initramfs/etc/os-release <<'EOF'
+          NAME="KuiOS"
+          VERSION="0.1.0"
+          ID=kuios
+          PRETTY_NAME="KuiOS 0.1.0 (vgmfw21m)"
+          EOF
+
+          cd initramfs
+          find . -print0 | cpio --null -ov --format=newc | zstd -19 -T0 > ../initramfs.cpio.zst
+
+      - name: Create UKI
+        run: |
+          mkdir -p uki
+          cp artifacts/kuios-kernel uki/
+          cp initramfs.cpio.zst uki/
+
+          cat > uki/cmdline <<'EOF'
+          kui.root=/dev/nvme0n1p2 kui.boot_id=auto init=/usr/lib/kui/kui-init quiet loglevel=3
+          EOF
+
+          objcopy \
+            --add-section .osrel=initramfs/etc/os-release --change-section-vma .osrel=0x20000 \
+            --add-section .cmdline=uki/cmdline --change-section-vma .cmdline=0x30000 \
+            --add-section .linux=uki/kuios-kernel --change-section-vma .linux=0x2000000 \
+            --add-section .initrd=uki/initramfs.cpio.zst --change-section-vma .initrd=0x3000000 \
+            /usr/lib/systemd/boot/efi/linuxx64.efi.stub kuios.efi
+
+      - name: Create ISO
+        run: |
+          mkdir -p iso/boot
+          cp kuios.efi iso/boot/kuios.efi
+
+          xorriso -as mkisofs \
+            -o kuios-${{ github.run_number }}-${{ env.TARGET_ARCH }}.iso \
+            -b boot/kuios.efi \
+            -no-emul-boot \
+            -efi-boot-part \
+            --efi-boot-image \
+            --protective-msdos-label \
+            iso
+
+      - name: Upload ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: kuios-iso-${{ env.TARGET_ARCH }}
+          path: kuios-*.iso
+          retention-days: 30
+
+      - name: Test boot in QEMU
+        run: |
+          # Quick smoke test - boot to initramfs
+          timeout 60 qemu-system-x86_64 \
+            -bios /usr/share/ovmf/OVMF.fd \
+            -drive file=kuios.efi,format=raw,if=virtio \
+            -nographic -serial mon:stdio \
+            -m 2G -smp 2 || true
+
+  # ────────────────────────────────────────────────────────────
+  # RELEASE
+  # ────────────────────────────────────────────────────────────
+  release:
+    name: Create Release
+    runs-on: ubuntu-latest
+    needs: [build-uki-iso]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Download ISO
+        uses: actions/download-artifact@v4
+        with:
+          name: kuios-iso-${{ env.TARGET_ARCH }}
+          path: release
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: release/kuios-*.iso
+          generate_release_notes: true

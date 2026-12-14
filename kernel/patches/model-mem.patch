@@ -1,0 +1,428 @@
+# KuiOS Model Memory patch
+# Reserved memory zone for locked model weights (hugepages + mlock2)
+
+diff --git a/mm/Kconfig b/mm/Kconfig
+index xxxxxxx..xxxxxxx 100644
+--- a/mm/Kconfig
++++ b/mm/Kconfig
+@@ -200,6 +200,18 @@ config TRANSPARENT_HUGEPAGE_CUSTOM
+
+ config KUI_MODEL_MEM
+ 	bool "KuiOS Model Memory Zone"
+ 	depends on HUGETLBFS && MEMORY_HOTPLUG && MIGRATION
+ 	help
+ 	  Reserves a memory zone for AI model weights with:
+ 	  - Pre-allocated hugepages (1GB pages preferred)
+ 	  - mlock2() integration for zero-latency access
+ 	  - NUMA-aware allocation near NPU/GPU
+ 	  - Memory pressure callbacks for model eviction
+
+ config KUI_MODEL_MEM_DEBUG
+ 	bool "Model Memory debug output"
+ 	depends on KUI_MODEL_MEM
+ 	help
+ 	  Enable debug logging for model memory operations.
+
+diff --git a/mm/Makefile b/mm/Makefile
+index xxxxxxx..xxxxxxx 100644
+--- a/mm/Makefile
++++ b/mm/Makefile
+@@ -20,6 +20,7 @@ obj-$(CONFIG_TRANSPARENT_HUGEPAGE) += huge_memory.o
+ obj-$(CONFIG_HUGETLBFS) += hugetlbfs.o
++obj-$(CONFIG_KUI_MODEL_MEM) += model_mem.o
+
+obj-y += migrate.o
+obj-y += page_alloc.o
+diff --git a/mm/model_mem.c b/mm/model_mem.c
+new file mode 100644
+index 0000000..xxxxxxx
+--- /dev/null
++++ b/mm/model_mem.c
+@@ -0,0 +1,500 @@
++/* KuiOS Model Memory Zone */
++#include <linux/mm.h>
++#include <linux/hugetlb.h>
++#include <linux/mmzone.h>
++#include <linux/memory_hotplug.h>
++#include <linux/migrate.h>
++#include <linux/module.h>
++#include <linux/slab.h>
++#include <linux/idr.h>
++#include <linux/mutex.h>
++#include <linux/proc_fs.h>
++#include <linux/seq_file.h>
++#include <linux/uaccess.h>
++#include <linux/numa.h>
++#include <linux/cpu.h>
++
++#define KUI_MODEL_MEM_MAGIC	0x4D4F444C  /* "MODL" */
++
++/* Model memory region */
++struct kui_model_region {
++	struct kobject kobj;
++	char name[64];
++	unsigned long start_pfn;
++	unsigned long nr_pages;
++	int nid;
++	bool hugepages;
++	int hugepage_order;
++	atomic_t refcount;
++	struct list_head models;
++	struct mutex lock;
++};
++
++/* Registered model */
++struct kui_model {
++	struct list_head list;
++	char name[64];
++	unsigned long size;
++	unsigned long pinned_pages;
++	struct page **pages;
++	int npages;
++	bool evictable;
++	void (*evict_cb)(void *);
++	void *evict_data;
++};
++
++/* Global state */
++static struct kui_model_region *model_region;
++static DEFINE_MUTEX(model_region_mutex);
++static struct proc_dir_entry *model_mem_proc_dir;
++
++/* Default region size: 8GB (adjustable via kernel cmdline) */
++static unsigned long model_mem_size_mb = 8192;
++module_param(model_mem_size_mb, ulong, 0444);
++MODULE_PARM_DESC(model_mem_size_mb, "Model memory zone size in MB");
++
++/* Reserve memory at boot */
++static int __init kui_model_mem_reserve(void)
++{
++	unsigned long size = model_mem_size_mb * 1024 * 1024;
++	unsigned long nr_pages = size >> PAGE_SHIFT;
++	unsigned long start_pfn;
++	int nid = numa_node_id();
++
++	/* Try to reserve hugepages first */
++	if (hugepages_supported()) {
++		start_pfn = memblock_find_in_range_nid(0, MEMBLOCK_ALLOC_ACCESSIBLE,
++						       size, HPAGE_PMD_SIZE, nid);
++		if (start_pfn != MEMBLOCK_ERROR) {
++			memblock_reserve(start_pfn << PAGE_SHIFT, size);
++			pr_info("KuiOS Model Mem: Reserved %lu MB hugepages at 0x%lx\n",
++				model_mem_size_mb, start_pfn << PAGE_SHIFT);
++			goto setup_region;
++		}
++	}
++
++	/* Fallback to regular pages */
++	start_pfn = memblock_find_in_range_nid(0, MEMBLOCK_ALLOC_ACCESSIBLE,
++					       size, PAGE_SIZE, nid);
++	if (start_pfn == MEMBLOCK_ERROR) {
++		pr_err("KuiOS Model Mem: Failed to reserve %lu MB\n", model_mem_size_mb);
++		return -ENOMEM;
++	}
++
++	memblock_reserve(start_pfn << PAGE_SHIFT, size);
++	pr_info("KuiOS Model Mem: Reserved %lu MB regular pages at 0x%lx\n",
++		model_mem_size_mb, start_pfn << PAGE_SHIFT);
++
++setup_region:
++	model_region = kzalloc(sizeof(*model_region), GFP_KERNEL);
++	if (!model_region)
++		return -ENOMEM;
++
++	model_region->start_pfn = start_pfn;
++	model_region->nr_pages = nr_pages;
++	model_region->nid = nid;
++	model_region->hugepages = (start_pfn != MEMBLOCK_ERROR && hugepages_supported());
++	model_region->hugepage_order = model_region->hugepages ? HPAGE_PMD_ORDER : 0;
++	atomic_set(&model_region->refcount, 0);
++	INIT_LIST_HEAD(&model_region->models);
++	mutex_init(&model_region->lock);
++	kobject_init(&model_region->kobj, &ktype_model_region);
++
++	return 0;
++}
++
++/* Allocate model memory */
++long kui_model_mem_alloc(const char *name, unsigned long size, bool hugepages,
++			 bool evictable, void (*evict_cb)(void *), void *evict_data,
++			 struct page ***out_pages, int *out_npages)
++{
++	struct kui_model *model;
++	unsigned long nr_pages = size >> PAGE_SHIFT;
++	struct page **pages;
++	int i, ret = 0;
++
++	if (!model_region)
++		return -ENODEV;
++
++	if (nr_pages > model_region->nr_pages)
++		return -ENOMEM;
++
++	model = kzalloc(sizeof(*model), GFP_KERNEL);
++	if (!model)
++		return -ENOMEM;
++
++	strscpy(model->name, name, sizeof(model->name));
++	model->size = size;
++	model->evictable = evictable;
++	model->evict_cb = evict_cb;
++	model->evict_data = evict_data;
++
++	pages = kvmalloc_array(nr_pages, sizeof(struct page *), GFP_KERNEL);
++	if (!pages) {
++		kfree(model);
++		return -ENOMEM;
++	}
++
++	mutex_lock(&model_region->lock);
++
++	/* Allocate pages */
++	for (i = 0; i < nr_pages; i++) {
++		gfp_t gfp = GFP_KERNEL | __GFP_ZERO | __GFP_NORETRY;
++		if (hugepages && model_region->hugepages)
++			gfp |= GFP_TRANSHUGE;
++
++		pages[i] = alloc_pages_node(model_region->nid, gfp,
++					    model_region->hugepage_order);
++		if (!pages[i]) {
++			ret = -ENOMEM;
++			break;
++		}
++
++		/* Lock pages in memory */
++		mlock_vma_page(pages[i]);
++		model_region->nr_pages--;
++	}
++
++	if (ret) {
++		/* Free allocated pages */
++		for (int j = 0; j < i; j++)
++			__free_pages(pages[j], model_region->hugepage_order);
++		kvfree(pages);
++		kfree(model);
++		mutex_unlock(&model_region->lock);
++		return ret;
++	}
++
++	model->pages = pages;
++	model->npages = nr_pages;
++	model->pinned_pages = nr_pages;
++	list_add_tail(&model->list, &model_region->models);
++	atomic_inc(&model_region->refcount);
++
++	mutex_unlock(&model_region->lock);
++
++	*out_pages = pages;
++	*out_npages = nr_pages;
++	return 0;
++}
++EXPORT_SYMBOL_GPL(kui_model_mem_alloc);
++
++/* Free model memory */
++void kui_model_mem_free(const char *name)
++{
++	struct kui_model *model, *tmp;
++
++	if (!model_region)
++		return;
++
++	mutex_lock(&model_region->lock);
++	list_for_each_entry_safe(model, tmp, &model_region->models, list) {
++		if (strcmp(model->name, name) == 0) {
++			for (int i = 0; i < model->npages; i++) {
++				if (model->pages[i]) {
++					munlock_vma_page(model->pages[i]);
++					__free_pages(model->pages[i], model_region->hugepage_order);
++					model_region->nr_pages++;
++				}
++			}
++			kvfree(model->pages);
++			list_del(&model->list);
++			kfree(model);
++			atomic_dec(&model_region->refcount);
++			break;
++		}
++	}
++	mutex_unlock(&model_region->lock);
++}
++EXPORT_SYMBOL_GPL(kui_model_mem_free);
++
++/* Evict model under memory pressure */
++int kui_model_mem_evict(unsigned long target_pages)
++{
++	struct kui_model *model, *tmp;
++	int evicted = 0;
++
++	if (!model_region)
++		return 0;
++
++	mutex_lock(&model_region->lock);
++	list_for_each_entry_safe(model, tmp, &model_region->models, list) {
++		if (evicted >= target_pages)
++			break;
++		if (!model->evictable)
++			continue;
++
++		if (model->evict_cb)
++			model->evict_cb(model->evict_data);
++
++		for (int i = 0; i < model->npages; i++) {
++			if (model->pages[i]) {
++				munlock_vma_page(model->pages[i]);
++				__free_pages(model->pages[i], model_region->hugepage_order);
++				model_region->nr_pages++;
++				evicted++;
++			}
++		}
++		kvfree(model->pages);
++		list_del(&model->list);
++		kfree(model);
++		atomic_dec(&model_region->refcount);
++	}
++	mutex_unlock(&model_region->lock);
++
++	return evicted;
++}
++EXPORT_SYMBOL_GPL(kui_model_mem_evict);
++
++/* Sysfs attributes */
++static ssize_t model_region_size_show(struct kobject *kobj,
++				      struct kobj_attribute *attr, char *buf)
++{
++	if (!model_region)
++		return -ENODEV;
++	return sysfs_emit(buf, "%lu\n", model_region->nr_pages << (PAGE_SHIFT - 10));
++}
++
++static ssize_t model_region_hugepages_show(struct kobject *kobj,
++					   struct kobj_attribute *attr, char *buf)
++{
++	if (!model_region)
++		return -ENODEV;
++	return sysfs_emit(buf, "%d\n", model_region->hugepages);
++}
++
++static struct kobj_attribute model_region_attrs[] = {
++	__ATTR_RO(size_kb),
++	__ATTR_RO(hugepages),
++};
++
++static struct attribute *model_region_attrs_list[] = {
++	&model_region_attrs[0].attr,
++	&model_region_attrs[1].attr,
++	NULL,
++};
++
++static struct attribute_group model_region_group = {
++	.attrs = model_region_attrs_list,
++};
++
++static struct kobj_type ktype_model_region = {
++	.sysfs_ops = &kobj_sysfs_ops,
++	.default_groups = (const struct attribute_group *[]){ &model_region_group, NULL },
++};
++
++/* Procfs for tuning */
++static int model_mem_show(struct seq_file *m, void *v)
++{
++	if (!model_region)
++		return 0;
++
++	seq_printf(m, "region_size_mb: %lu\n",
++		   model_region->nr_pages << (PAGE_SHIFT - 20));
++	seq_printf(m, "hugepages: %s\n", model_region->hugepages ? "yes" : "no");
++	seq_printf(m, "nid: %d\n", model_region->nid);
++
++	mutex_lock(&model_region->lock);
++	struct kui_model *model;
++	list_for_each_entry(model, &model_region->models, list) {
++		seq_printf(m, "model: %s size=%lu MB pinned=%lu evictable=%d\n",
++			   model->name, model->size >> 20, model->pinned_pages, model->evictable);
++	}
++	mutex_unlock(&model_region->lock);
++
++	return 0;
++}
++
++static int model_mem_write(struct file *file, const char __user *buf,
++			   size_t count, loff_t *ppos)
++{
++	/* Could add runtime resize here */
++	return count;
++}
++
++static const struct proc_ops model_mem_fops = {
++	.proc_read = seq_read,
++	.proc_write = model_mem_write,
++	.proc_lseek = seq_lseek,
++	.proc_release = single_release,
++};
++
++static int __init kui_model_mem_init(void)
++{
++	int ret = kui_model_mem_reserve();
++	if (ret)
++		return ret;
++
++	model_mem_proc_dir = proc_create("kui_model_mem", 0644, NULL, &model_mem_fops);
++	if (!model_mem_proc_dir) {
++		pr_warn("KuiOS Model Mem: Failed to create proc entry\n");
++	}
++
++	/* Register sysfs */
++	if (model_region) {
++		ret = kobject_add(&model_region->kobj, kernel_kobj, "kui_model_mem");
++		if (ret)
++			pr_warn("KuiOS Model Mem: sysfs registration failed\n");
++	}
++
++	pr_info("KuiOS Model Memory Zone initialized\n");
++	return 0;
++}
++
++static void __exit kui_model_mem_exit(void)
++{
++	proc_remove(model_mem_proc_dir);
++	if (model_region)
++		kobject_put(&model_region->kobj);
++}
++
++module_init(kui_model_mem_init);
++module_exit(kui_model_mem_exit);
++
++MODULE_LICENSE("GPL");
++MODULE_AUTHOR("KuiOS Project");
++MODULE_DESCRIPTION("KuiOS Model Memory Zone");
++MODULE_VERSION("0.1.0");
+diff --git a/include/linux/mm.h b/include/linux/mm.h
+index xxxxxxx..xxxxxxx 100644
+--- a/include/linux/mm.h
++++ b/include/linux/mm.h
+@@ -2000,6 +2000,12 @@ extern int mlock_vma_page(struct page *page);
+ extern void munlock_vma_page(struct page *page);
+
++#ifdef CONFIG_KUI_MODEL_MEM
++extern long kui_model_mem_alloc(const char *name, unsigned long size, bool hugepages,
++			       bool evictable, void (*evict_cb)(void *), void *evict_data,
++			       struct page ***out_pages, int *out_npages);
++extern void kui_model_mem_free(const char *name);
++extern int kui_model_mem_evict(unsigned long target_pages);
++#endif
++
+ #endif /* _LINUX_MM_H */
+diff --git a/mm/page_alloc.c b/mm/page_alloc.c
+index xxxxxxx..xxxxxxx 100644
+--- a/mm/page_alloc.c
++++ b/mm/page_alloc.c
+@@ -5000,6 +5000,15 @@ void __free_pages_ok(struct page *page, unsigned int order)
+
+ #ifdef CONFIG_KUI_MODEL_MEM
+ 	/* Return pages to model region if they belong there */
+ 	extern void kui_model_mem_return_page(struct page *page, unsigned int order);
+ 	kui_model_mem_return_page(page, order);
+ #endif
+
+ 	/* ... existing free logic ... */
+ }

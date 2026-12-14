@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=KuiOS
+Description=KuiOS 1.0.0 Boot Splash
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/kuios
+ScriptFile=/usr/share/plymouth/themes/kuios/kuios.script

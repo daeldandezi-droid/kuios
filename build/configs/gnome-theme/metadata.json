@@ -1,0 +1,10 @@
+{
+  "uuid": "kuios-theme@kuios.org",
+  "name": "KuiOS Theme",
+  "description": "Apple-inspired GNOME Shell theme for KuiOS",
+  "version": "1.0.0",
+  "shell-version": ["51", "50", "49", "48", "47", "46", "45"],
+  "url": "https://github.com/kuios/kuios",
+  "original-authors": "KuiOS Team",
+  "gettext-domain": "kuios-theme"
+}

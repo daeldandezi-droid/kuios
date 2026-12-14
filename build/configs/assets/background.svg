@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="2880" height="1800" viewBox="0 0 2880 1800" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bgGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#0a0a1a;stop-opacity:1" />
+      <stop offset="25%" style="stop-color:#1a1a3a;stop-opacity:1" />
+      <stop offset="50%" style="stop-color:#0d1b2a;stop-opacity:1" />
+      <stop offset="75%" style="stop-color:#1b1a3a;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#0a0a1a;stop-opacity:1" />
+    </linearGradient>
+    <radialGradient id="glowCenter" cx="50%" cy="40%" r="60%" fx="50%" fy="35%">
+      <stop offset="0%" style="stop-color:#4a90d9;stop-opacity:0.15" />
+      <stop offset="40%" style="stop-color:#3a6eb9;stop-opacity:0.08" />
+      <stop offset="100%" style="stop-color:#0a0a1a;stop-opacity:0" />
+    </radialGradient>
+    <radialGradient id="glowTopRight" cx="85%" cy="15%" r="35%" fx="85%" fy="15%">
+      <stop offset="0%" style="stop-color:#6a5acd;stop-opacity:0.12" />
+      <stop offset="100%" style="stop-color:#4a40b0;stop-opacity:0" />
+    </radialGradient>
+    <radialGradient id="glowBottomLeft" cx="15%" cy="85%" r="30%" fx="15%" fy="85%">
+      <stop offset="0%" style="stop-color:#00d4aa;stop-opacity:0.08" />
+      <stop offset="100%" style="stop-color:#00a080;stop-opacity:0" />
+    </radialGradient>
+    <filter id="noiseFilter" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="4" stitchTiles="stitch" result="noise"/>
+      <feColorMatrix type="saturate" values="0" result="noiseGray"/>
+      <feComponentTransfer>
+        <feFuncA type="table" tableValues="0 0.02"/>
+      </feComponentTransfer>
+      <feBlend in="SourceGraphic" in2="noiseGray" mode="overlay"/>
+    </filter>
+  </defs>
+
+  <!-- Base gradient -->
+  <rect width="2880" height="1800" fill="url(#bgGradient)"/>
+
+  <!-- Subtle glow effects -->
+  <ellipse cx="1440" cy="720" rx="1200" ry="800" fill="url(#glowCenter)" filter="url(#noiseFilter)"/>
+  <ellipse cx="2450" cy="270" rx="800" ry="500" fill="url(#glowTopRight)"/>
+  <ellipse cx="430" cy="1530" rx="600" ry="400" fill="url(#glowBottomLeft)"/>
+
+  <!-- Subtle grid pattern -->
+  <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
+    <path d="M 60 0 L 0 0 0 60" fill="none" stroke="#ffffff" stroke-width="0.3" stroke-opacity="0.02"/>
+  </pattern>
+  <rect width="2880" height="1800" fill="url(#grid)" opacity="0.3"/>
+
+  <!-- KuiOS Logo -->
+  <g transform="translate(1440, 720)">
+    <!-- Outer ring -->
+    <circle r="180" fill="none" stroke="url(#logoGradient)" stroke-width="4" opacity="0.9">
+      <animate attributeName="stroke-dashoffset" from="1131" to="0" dur="3s" repeatCount="1" fill="freeze"/>
+    </circle>
+
+    <!-- Inner ring -->
+    <circle r="120" fill="none" stroke="#4a90d9" stroke-width="2" opacity="0.6"/>
+
+    <!-- Center hexagon (AI brain symbol) -->
+    <g transform="rotate(-30)">
+      <polygon points="
+        0,-80
+        69,-40
+        69,40
+        0,80
+        -69,40
+        -69,-40
+      " fill="url(#hexGradient)" stroke="#4a90d9" stroke-width="1.5" opacity="0.9">
+        <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="20s" repeatCount="indefinite"/>
+      </polygon>
+    </g>
+
+    <!-- Neural network nodes -->
+    <g opacity="0.7">
+      <circle cx="-40" cy="-60" r="6" fill="#4a90d9">
+        <animate attributeName="opacity" values="0.3;1;0.3" dur="2s" repeatCount="indefinite" begin="0s"/>
+      </circle>
+      <circle cx="40" cy="-60" r="6" fill="#00d4aa">
+        <animate attributeName="opacity" values="0.3;1;0.3" dur="2s" repeatCount="indefinite" begin="0.5s"/>
+      </circle>
+      <circle cx="-60" cy="20" r="6" fill="#6a5acd">
+        <animate attributeName="opacity" values="0.3;1;0.3" dur="2s" repeatCount="indefinite" begin="1s"/>
+      </circle>
+      <circle cx="60" cy="20" r="6" fill="#ff6b6b">
+        <animate attributeName="opacity" values="0.3;1;0.3" dur="2s" repeatCount="indefinite" begin="1.5s"/>
+      </circle>
+      <circle cx="0" cy="70" r="6" fill="#ffd93d">
+        <animate attributeName="opacity" values="0.3;1;0.3" dur="2s" repeatCount="indefinite" begin="0.8s"/>
+      </circle>
+    </g>
+
+    <!-- Connections between nodes -->
+    <g stroke="#4a90d9" stroke-width="1.5" opacity="0.4">
+      <line x1="-40" y1="-60" x2="40" y2="-60">
+        <animate attributeName="stroke-dashoffset" from="80" to="0" dur="1.5s" repeatCount="indefinite"/>
+      </line>
+      <line x1="-40" y1="-60" x2="-60" y2="20">
+        <animate attributeName="stroke-dashoffset" from="63" to="0" dur="1.5s" repeatCount="indefinite" begin="0.3s"/>
+      </line>
+      <line x1="40" y1="-60" x2="60" y2="20">
+        <animate attributeName="stroke-dashoffset" from="63" to="0" dur="1.5s" repeatCount="indefinite" begin="0.6s"/>
+      </line>
+      <line x1="-60" y1="20" x2="0" y2="70">
+        <animate attributeName="stroke-dashoffset" from="78" to="0" dur="1.5s" repeatCount="indefinite" begin="0.9s"/>
+      </line>
+      <line x1="60" y1="20" x2="0" y2="70">
+        <animate attributeName="stroke-dashoffset" from="78" to="0" dur="1.5s" repeatCount="indefinite" begin="1.2s"/>
+      </line>
+    </g>
+
+    <!-- KuiOS text -->
+    <text x="0" y="220" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="48" font-weight="700" fill="#ffffff" letter-spacing="4">
+      KuiOS
+      <animate attributeName="opacity" from="0" to="1" dur="1s" begin="2s" fill="freeze"/>
+    </text>
+    <text x="0" y="270" text-anchor="middle" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="16" font-weight="400" fill="#8a9bb8" letter-spacing="2">
+      Version 1.0.0
+      <animate attributeName="opacity" from="0" to="1" dur="1s" begin="2.5s" fill="freeze"/>
+    </text>
+    <text x="0" y="300" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#4a90d9" letter-spacing="1">
+      AI-First Linux for vgmfw21m
+      <animate attributeName="opacity" from="0" to="1" dur="1s" begin="3s" fill="freeze"/>
+    </text>
+  </g>
+
+  <!-- Gradients for logo -->
+  <defs>
+    <linearGradient id="logoGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#4a90d9;stop-opacity:1" />
+      <stop offset="50%" style="stop-color:#6a5acd;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#00d4aa;stop-opacity:1" />
+    </linearGradient>
+    <linearGradient id="hexGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#1a2a4a;stop-opacity:0.9" />
+      <stop offset="100%" style="stop-color:#0d1b2a;stop-opacity:0.9" />
+    </linearGradient>
+  </defs>
+
+  <!-- Bottom accent line -->
+  <line x1="600" y1="1650" x2="2280" y2="1650" stroke="url(#logoGradient)" stroke-width="2" opacity="0.5">
+    <animate attributeName="stroke-dashoffset" from="1680" to="0" dur="2s" begin="3.5s" fill="freeze"/>
+  </line>
+</svg>

@@ -1,0 +1,292 @@
+# KuiOS AI Scheduler patch
+# Adds scheduler hints for inference workloads
+
+diff --git a/kernel/sched/Kconfig b/kernel/sched/Kconfig
+index xxxxxxx..xxxxxxx 100644
+--- a/kernel/sched/Kconfig
++++ b/kernel/sched/Kconfig
+@@ -50,6 +50,15 @@ config SCHED_DEBUG
+
+ config KUI_AI_SCHED
+ 	bool "KuiOS AI Scheduler Extensions"
+ 	depends on SMP && FAIR_GROUP_SCHED
+ 	help
+ 	  Adds scheduler hints for AI inference workloads:
+ 	  - Priority boost for inference threads
+ 	  - Core pinning to NPU/GPU-affine cores
+ 	  - Latency-sensitive scheduling class
+
+ config KUI_AI_SCHED_DEBUG
+ 	bool "AI Scheduler debug output"
+ 	depends on KUI_AI_SCHED
+ 	help
+ 	  Enable verbose debug logging for AI scheduler.
+
+diff --git a/kernel/sched/Makefile b/kernel/sched/Makefile
+index xxxxxxx..xxxxxxx 100644
+--- a/kernel/sched/Makefile
++++ b/kernel/sched/Makefile
+@@ -10,6 +10,7 @@ obj-$(CONFIG_SCHED_DEBUG) += debug.o
+ obj-$(CONFIG_SCHEDSTATS) += stats.o
++obj-$(CONFIG_KUI_AI_SCHED) += ai_sched.o
+
+obj-y += core.o
+obj-y += proc.o
+diff --git a/kernel/sched/ai_sched.c b/kernel/sched/ai_sched.c
+new file mode 100644
+index 0000000..xxxxxxx
+--- /dev/null
++++ b/kernel/sched/ai_sched.c
+@@ -0,0 +1,300 @@
++/* KuiOS AI Scheduler Extensions */
++#include <linux/sched.h>
++#include <linux/sched/task.h>
++#include <linux/sched/signal.h>
++#include <linux/cpumask.h>
++#include <linux/module.h>
++#include <linux/proc_fs.h>
++#include <linux/seq_file.h>
++#include <linux/uaccess.h>
++#include <linux/slab.h>
++
++#define KUI_AI_SCHED_MAGIC	0x41495343  /* "AISC" */
++
++/* AI workload types */
++enum kui_ai_workload_type {
++	KUI_AI_WORKLOAD_NONE = 0,
++	KUI_AI_WORKLOAD_INFERENCE,
++	KUI_AI_WORKLOAD_TRAINING,
++	KUI_AI_WORKLOAD_PREPROCESS,
++	KUI_AI_WORKLOAD_POSTPROCESS,
++};
++
++/* Per-task AI scheduling info */
++struct kui_ai_task_info {
++	enum kui_ai_workload_type workload_type;
++	unsigned int priority_boost;      /* 0-100 */
++	struct cpumask preferred_cpus;    /* NPU/GPU affine cores */
++	bool pinned;
++	u64 runtime_ns;
++	u64 deadline_ns;
++};
++
++/* Sysctl interface */
++static int kui_ai_boost_max = 50;
++static int kui_ai_default_boost = 20;
++static DEFINE_MUTEX(kui_ai_mutex);
++
++/* Procfs for tuning */
++static struct proc_dir_entry *kui_ai_proc_dir;
++
++static int kui_ai_boost_show(struct seq_file *m, void *v)
++{
++	seq_printf(m, "max_boost: %d\n", kui_ai_boost_max);
++	seq_printf(m, "default_boost: %d\n", kui_ai_default_boost);
++	return 0;
++}
++
++static int kui_ai_boost_write(struct file *file, const char __user *buf,
++			      size_t count, loff_t *ppos)
++{
++	char kbuf[64];
++	int val;
++
++	if (count >= sizeof(kbuf))
++		return -EINVAL;
++
++	if (copy_from_user(kbuf, buf, count))
++		return -EFAULT;
++
++	kbuf[count] = '\0';
++	if (sscanf(kbuf, "max_boost %d", &val) == 1) {
++		mutex_lock(&kui_ai_mutex);
++		kui_ai_boost_max = clamp(val, 0, 100);
++		mutex_unlock(&kui_ai_mutex);
++	} else if (sscanf(kbuf, "default_boost %d", &val) == 1) {
++		mutex_lock(&kui_ai_mutex);
++		kui_ai_default_boost = clamp(val, 0, 100);
++		mutex_unlock(&kui_ai_mutex);
++	}
++
++	return count;
++}
++
++static const struct proc_ops kui_ai_boost_fops = {
++	.proc_read = seq_read,
++	.proc_write = kui_ai_boost_write,
++	.proc_lseek = seq_lseek,
++	.proc_release = single_release,
++};
++
++/* Set AI workload type for current task */
++long kui_ai_set_workload(int type, int boost, const cpumask_t *cpus)
++{
++	struct task_struct *tsk = current;
++	struct kui_ai_task_info *ai_info;
++
++	if (type < KUI_AI_WORKLOAD_NONE || type > KUI_AI_WORKLOAD_POSTPROCESS)
++		return -EINVAL;
++
++	boost = clamp(boost, 0, kui_ai_boost_max);
++
++	/* Allocate AI info if needed */
++	if (!tsk->ai_info) {
++		ai_info = kzalloc(sizeof(*ai_info), GFP_KERNEL);
++		if (!ai_info)
++			return -ENOMEM;
++		tsk->ai_info = ai_info;
++	} else {
++		ai_info = tsk->ai_info;
++	}
++
++	mutex_lock(&kui_ai_mutex);
++	ai_info->workload_type = type;
++	ai_info->priority_boost = boost;
++
++	if (cpus)
++		cpumask_copy(&ai_info->preferred_cpus, cpus);
++	else
++		cpumask_clear(&ai_info->preferred_cpus);
++
++	mutex_unlock(&kui_ai_mutex);
++	return 0;
++}
++EXPORT_SYMBOL_GPL(kui_ai_set_workload);
++
++/* Get AI workload info */
++long kui_ai_get_workload(int __user *type, int __user *boost, cpumask_t __user *cpus)
++{
++	struct task_struct *tsk = current;
++	struct kui_ai_task_info *ai_info = tsk->ai_info;
++
++	if (!ai_info)
++		return -ENODATA;
++
++	if (type && put_user(ai_info->workload_type, type))
++		return -EFAULT;
++	if (boost && put_user(ai_info->priority_boost, boost))
++		return -EFAULT;
++	if (cpus && copy_to_user(cpus, &ai_info->preferred_cpus, sizeof(cpumask_t)))
++		return -EFAULT;
++
++	return 0;
++}
++EXPORT_SYMBOL_GPL(kui_ai_get_workload);
++
++/* Scheduler integration - called from fair.c */
++void kui_ai_sched_prio_boost(struct task_struct *p, int *prio)
++{
++	struct kui_ai_task_info *ai_info = p->ai_info;
++	if (!ai_info || ai_info->workload_type == KUI_AI_WORKLOAD_NONE)
++		return;
++
++	/* Boost priority for inference workloads */
++	if (ai_info->workload_type == KUI_AI_WORKLOAD_INFERENCE) {
++		*prio = max(*prio - ai_info->priority_boost, -20);
++	}
++}
++
++/* CPU selection for AI tasks */
++int kui_ai_select_cpu(struct task_struct *p, struct cpumask *cpus)
++{
++	struct kui_ai_task_info *ai_info = p->ai_info;
++	if (!ai_info || cpumask_empty(&ai_info->preferred_cpus))
++		return 0;
++
++	/* Prefer NPU/GPU affine cores */
++	cpumask_and(cpus, cpus, &ai_info->preferred_cpus);
++	if (cpumask_empty(cpus))
++		return 0;
++
++	return 1;
++}
++
++/* Syscall interface */
++SYSCALL_DEFINE3(kui_ai_control, int, cmd, unsigned long, arg, unsigned long, flags)
++{
++	switch (cmd) {
++	case 0: /* SET_WORKLOAD */
++		return kui_ai_set_workload((int)arg, (int)flags, NULL);
++	case 1: /* GET_WORKLOAD */
++		return kui_ai_get_workload((int __user *)arg, (int __user *)flags, NULL);
++	case 2: /* SET_CPUS */
++		return kui_ai_set_workload(KUI_AI_WORKLOAD_INFERENCE, kui_ai_default_boost,
++					   (cpumask_t __user *)arg);
++	default:
++		return -EINVAL;
++	}
++}
++
++static int __init kui_ai_sched_init(void)
++{
++	kui_ai_proc_dir = proc_mkdir("kui_ai", NULL);
++	if (!kui_ai_proc_dir)
++		return -ENOMEM;
++
++	proc_create("boost", 0644, kui_ai_proc_dir, &kui_ai_boost_fops);
++
++	pr_info("KuiOS AI Scheduler initialized\n");
++	return 0;
++}
++
++static void __exit kui_ai_sched_exit(void)
++{
++	proc_remove(kui_ai_proc_dir);
++}
++
++module_init(kui_ai_sched_init);
++module_exit(kui_ai_sched_exit);
++
++MODULE_LICENSE("GPL");
++MODULE_AUTHOR("KuiOS Project");
++MODULE_DESCRIPTION("KuiOS AI Scheduler Extensions");
++MODULE_VERSION("0.1.0");
+diff --git a/kernel/sched/fair.c b/kernel/sched/fair.c
+index xxxxxxx..xxxxxxx 100644
+--- a/kernel/sched/fair.c
++++ b/kernel/sched/fair.c
+@@ -5000,6 +5000,10 @@ static void update_curr(struct cfs_rq *cfs_rq)
+ 	update_min_vruntime(cfs_rq);
+ }
+
++#ifdef CONFIG_KUI_AI_SCHED
++extern void kui_ai_sched_prio_boost(struct task_struct *p, int *prio);
++#endif
++
+ static void set_next_entity(struct cfs_rq *cfs_rq, struct sched_entity *se)
+ {
+ 	/* ... existing code ... */
+@@ -5100,6 +5104,12 @@ static void set_next_entity(struct cfs_rq *cfs_rq, struct sched_entity *se)
+ 	}
+
++#ifdef CONFIG_KUI_AI_SCHED
++	/* Apply AI priority boost */
++	if (se->task) {
++		int prio = task_nice(se->task);
++		kui_ai_sched_prio_boost(se->task, &prio);
++		set_user_nice(se->task, prio);
++	}
++#endif
++
+ 	/* ... rest of function ... */
+ }
+diff --git a/kernel/sched/core.c b/kernel/sched/core.c
+index xxxxxxx..xxxxxxx 100644
+--- a/kernel/sched/core.c
++++ b/kernel/sched/core.c
+@@ -3000,6 +3000,12 @@ int select_task_rq(struct task_struct *p, int prev_cpu, int sd_flag, int flags)
+
+ #ifdef CONFIG_KUI_AI_SCHED
+ 	/* Let AI scheduler influence CPU selection */
+ 	if (sd_flag == SD_BALANCE_WAKE) {
+ 		struct cpumask cpus;
+ 		if (kui_ai_select_cpu(p, &cpus)) {
+ 			int cpu = cpumask_any_and(&cpus, cpu_online_mask);
+ 			if (cpu < nr_cpu_ids)
+ 				return cpu;
+ 		}
+ 	}
+ #endif
+
+ 	return __select_task_rq(p, prev_cpu, sd_flag, flags);
+ }

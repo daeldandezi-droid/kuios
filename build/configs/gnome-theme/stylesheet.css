@@ -1,0 +1,918 @@
+/* KuiOS GNOME Shell Theme - Apple-inspired dark theme */
+/* Colors: Dark navy base, blue/purple accents, teal highlights */
+
+@import url("resource:///org/gnome/shell/theme/gnome-shell.css");
+
+/* ===== Color Variables ===== */
+:root {
+  /* Base colors */
+  --kuios-bg-primary: #0a0a1a;
+  --kuios-bg-secondary: #12122a;
+  --kuios-bg-tertiary: #1a1a3a;
+  --kuios-bg-hover: #222244;
+  --kuios-bg-active: #2a2a55;
+  --kuios-bg-card: #161630;
+
+  /* Border colors */
+  --kuios-border: #2a2a55;
+  --kuios-border-light: #3a3a6a;
+  --kuios-border-focus: #4a90d9;
+
+  /* Text colors */
+  --kuios-text-primary: #ffffff;
+  --kuios-text-secondary: #b8c5d6;
+  --kuios-text-muted: #7a8aa0;
+  --kuios-text-disabled: #5a6a7a;
+
+  /* Accent colors */
+  --kuios-accent-blue: #4a90d9;
+  --kuios-accent-blue-hover: #5aa0e9;
+  --kuios-accent-purple: #6a5acd;
+  --kuios-accent-teal: #00d4aa;
+  --kuios-accent-orange: #ff9f43;
+  --kuios-accent-red: #ff6b6b;
+  --kuios-accent-yellow: #ffd93d;
+
+  /* Gradients */
+  --kuios-gradient-primary: linear-gradient(135deg, #4a90d9 0%, #6a5acd 50%, #00d4aa 100%);
+  --kuios-gradient-card: linear-gradient(145deg, #161630 0%, #1a1a3a 100%);
+  --kuios-gradient-glow: radial-gradient(ellipse at center, rgba(74,144,217,0.15) 0%, transparent 70%);
+
+  /* Spacing */
+  --kuios-spacing-xs: 4px;
+  --kuios-spacing-sm: 8px;
+  --kuios-spacing-md: 12px;
+  --kuios-spacing-lg: 16px;
+  --kuios-spacing-xl: 24px;
+
+  /* Border radius */
+  --kuios-radius-sm: 8px;
+  --kuios-radius-md: 12px;
+  --kuios-radius-lg: 16px;
+  --kuios-radius-xl: 24px;
+  --kuios-radius-full: 9999px;
+
+  /* Shadows */
+  --kuios-shadow-sm: 0 2px 8px rgba(0,0,0,0.3);
+  --kuios-shadow-md: 0 4px 16px rgba(0,0,0,0.4);
+  --kuios-shadow-lg: 0 8px 32px rgba(0,0,0,0.5);
+  --kuios-shadow-glow: 0 0 24px rgba(74,144,217,0.3);
+
+  /* Transitions */
+  --kuios-transition-fast: 120ms ease-out;
+  --kuios-transition-normal: 200ms ease-out;
+  --kuios-transition-slow: 300ms ease-out;
+}
+
+/* ===== Global Panel ===== */
+#panel {
+  background-color: rgba(10, 10, 26, 0.95);
+  border-bottom: 1px solid var(--kuios-border);
+  box-shadow: var(--kuios-shadow-md);
+  backdrop-filter: blur(20px);
+  height: 40px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 500;
+  color: var(--kuios-text-primary);
+  transition: background-color var(--kuios-transition-normal);
+}
+
+#panel:overview {
+  background-color: rgba(10, 10, 26, 0.98);
+  box-shadow: var(--kuios-shadow-lg);
+}
+
+/* ===== Panel Buttons ===== */
+.panel-button {
+  color: var(--kuios-text-secondary);
+  background-color: transparent;
+  border-radius: var(--kuios-radius-md);
+  padding: 6px 12px;
+  transition: all var(--kuios-transition-fast);
+}
+
+.panel-button:hover {
+  color: var(--kuios-text-primary);
+  background-color: var(--kuios-bg-hover);
+}
+
+.panel-button:active,
+.panel-button:checked {
+  color: var(--kuios-text-primary);
+  background-color: var(--kuios-bg-active);
+  box-shadow: inset 0 2px 4px rgba(0,0,0,0.3);
+}
+
+.panel-button:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--kuios-accent-blue);
+}
+
+/* ===== App Menu / Activities Button ===== */
+#appMenuButton {
+  padding: 6px 16px;
+  margin-left: 4px;
+}
+
+#appMenuButton .system-status-icon {
+  icon-size: 24px;
+  color: var(--kuios-accent-blue);
+}
+
+#appMenuButton:hover .system-status-icon {
+  color: var(--kuios-accent-teal);
+}
+
+/* ===== System Status Area ===== */
+#systemStatusArea {
+  spacing: 4px;
+  padding-right: 12px;
+}
+
+.system-status-icon {
+  icon-size: 18px;
+  color: var(--kuios-text-secondary);
+  padding: 4px 8px;
+  border-radius: var(--kuios-radius-sm);
+}
+
+.system-status-icon:hover {
+  color: var(--kuios-text-primary);
+  background-color: var(--kuios-bg-hover);
+}
+
+/* ===== Date Menu ===== */
+#dateMenu {
+  padding: 6px 12px;
+  margin-right: 4px;
+}
+
+#dateMenu .clock-display {
+  color: var(--kuios-text-primary);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+#dateMenu:hover .clock-display {
+  color: var(--kuios-accent-blue);
+}
+
+.date-menu-button {
+  padding: 8px 12px;
+}
+
+.date-menu-button:hover {
+  background-color: var(--kuios-bg-hover);
+}
+
+.calendar {
+  padding: var(--kuios-spacing-md);
+}
+
+.calendar-month-label {
+  color: var(--kuios-text-primary);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.calendar-day-base {
+  color: var(--kuios-text-secondary);
+  border-radius: var(--kuios-radius-sm);
+  padding: 6px;
+}
+
+.calendar-day-base:hover {
+  background-color: var(--kuios-bg-hover);
+  color: var(--kuios-text-primary);
+}
+
+.calendar-day-base:selected {
+  background-color: var(--kuios-accent-blue);
+  color: var(--kuios-text-primary);
+  font-weight: 600;
+}
+
+.calendar-day-heading {
+  color: var(--kuios-text-muted);
+  font-weight: 500;
+  font-size: 11px;
+}
+
+/* ===== Notifications ===== */
+.notification-banner {
+  background-color: var(--kuios-bg-card);
+  border: 1px solid var(--kuios-border);
+  border-radius: var(--kuios-radius-lg);
+  box-shadow: var(--kuios-shadow-lg);
+  margin: var(--kuios-spacing-md);
+  padding: var(--kuios-spacing-md);
+}
+
+.notification-banner:hover {
+  border-color: var(--kuios-border-light);
+}
+
+.notification-title {
+  color: var(--kuios-text-primary);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.notification-body {
+  color: var(--kuios-text-secondary);
+  font-size: 12px;
+}
+
+.notification-action-button {
+  color: var(--kuios-accent-blue);
+  font-weight: 500;
+  border-radius: var(--kuios-radius-sm);
+  padding: 6px 12px;
+}
+
+.notification-action-button:hover {
+  background-color: var(--kuios-bg-hover);
+  color: var(--kuios-accent-blue-hover);
+}
+
+.notification-close-button {
+  color: var(--kuios-text-muted);
+  padding: 4px;
+}
+
+.notification-close-button:hover {
+  color: var(--kuios-text-primary);
+  background-color: var(--kuios-bg-hover);
+  border-radius: var(--kuios-radius-sm);
+}
+
+/* ===== Overview / App Grid ===== */
+.overview {
+  background-color: var(--kuios-bg-primary);
+}
+
+.workspace-thumbnails {
+  background-color: transparent;
+}
+
+.workspace-thumbnail {
+  border: 2px solid var(--kuios-border);
+  border-radius: var(--kuios-radius-md);
+  box-shadow: var(--kuios-shadow-md);
+  transition: all var(--kuios-transition-normal);
+}
+
+.workspace-thumbnail:hover,
+.workspace-thumbnail:focus {
+  border-color: var(--kuios-accent-blue);
+  box-shadow: var(--kuios-shadow-glow);
+}
+
+.workspace-thumbnail-indicator {
+  background-color: var(--kuios-accent-blue);
+  border-radius: var(--kuios-radius-full);
+  height: 4px;
+}
+
+.workspace-thumbnail-indicator:active {
+  background-color: var(--kuios-accent-teal);
+}
+
+/* App Grid */
+.icon-grid {
+  spacing: var(--kuios-spacing-lg);
+  padding: var(--kuios-spacing-xl);
+}
+
+.icon-grid .overview-icon {
+  border-radius: var(--kuios-radius-lg);
+  padding: var(--kuios-spacing-md);
+  background-color: transparent;
+  transition: all var(--kuios-transition-fast);
+}
+
+.icon-grid .overview-icon:hover {
+  background-color: var(--kuios-bg-hover);
+  transform: scale(1.05);
+  box-shadow: var(--kuios-shadow-md);
+}
+
+.icon-grid .overview-icon:focus {
+  background-color: var(--kuios-bg-active);
+  box-shadow: 0 0 0 3px var(--kuios-accent-blue);
+}
+
+.overview-icon-icon {
+  icon-size: 64px;
+}
+
+.overview-icon-label {
+  color: var(--kuios-text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  padding-top: 8px;
+  text-align: center;
+}
+
+/* Search */
+.search-entry {
+  background-color: var(--kuios-bg-secondary);
+  border: 2px solid var(--kuios-border);
+  border-radius: var(--kuios-radius-xl);
+  padding: 16px 24px;
+  color: var(--kuios-text-primary);
+  font-size: 16px;
+  font-family: 'Inter', sans-serif;
+  box-shadow: var(--kuios-shadow-lg);
+  width: 600px;
+  transition: all var(--kuios-transition-normal);
+}
+
+.search-entry:focus {
+  border-color: var(--kuios-accent-blue);
+  box-shadow: var(--kuios-shadow-glow), var(--kuios-shadow-lg);
+}
+
+.search-entry .placeholder {
+  color: var(--kuios-text-muted);
+}
+
+.search-provider-list {
+  background-color: var(--kuios-bg-card);
+  border: 1px solid var(--kuios-border);
+  border-radius: var(--kuios-radius-lg);
+  box-shadow: var(--kuios-shadow-lg);
+  padding: var(--kuios-spacing-sm);
+  margin-top: var(--kuios-spacing-sm);
+}
+
+.search-result-item {
+  border-radius: var(--kuios-radius-md);
+  padding: var(--kuios-spacing-sm) var(--kuios-spacing-md);
+  transition: background-color var(--kuios-transition-fast);
+}
+
+.search-result-item:hover,
+.search-result-item:selected {
+  background-color: var(--kuios-bg-hover);
+}
+
+.search-result-title {
+  color: var(--kuios-text-primary);
+  font-weight: 500;
+}
+
+.search-result-description {
+  color: var(--kuios-text-muted);
+  font-size: 12px;
+}
+
+/* ===== Dash / Dock ===== */
+.dash {
+  background-color: rgba(18, 18, 42, 0.9);
+  border-radius: var(--kuios-radius-xl);
+  border: 1px solid var(--kuios-border);
+  box-shadow: var(--kuios-shadow-lg);
+  backdrop-filter: blur(20px);
+  padding: var(--kuios-spacing-sm) var(--kuios-spacing-md);
+  margin: var(--kuios-spacing-lg);
+  spacing: var(--kuios-spacing-sm);
+}
+
+.dash-placeholder {
+  background-color: var(--kuios-bg-hover);
+  border: 2px dashed var(--kuios-border-light);
+  border-radius: var(--kuios-radius-md);
+}
+
+.dash-item-container {
+  padding: var(--kuios-spacing-xs);
+}
+
+.dash-item {
+  border-radius: var(--kuios-radius-md);
+  padding: var(--kuios-spacing-sm);
+  transition: all var(--kuios-transition-fast);
+}
+
+.dash-item:hover {
+  background-color: var(--kuios-bg-hover);
+}
+
+.dash-item:running {
+  background-color: rgba(74, 144, 217, 0.15);
+}
+
+.dash-item:running:hover {
+  background-color: rgba(74, 144, 217, 0.25);
+}
+
+.dash-item-icon {
+  icon-size: 32px;
+  padding: 4px;
+}
+
+/* Running indicator dots */
+.running-indicator {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--kuios-radius-full);
+  background-color: var(--kuios-accent-blue);
+  margin-top: 4px;
+}
+
+.running-indicator:multiple {
+  background: var(--kuios-gradient-primary);
+}
+
+/* ===== Window Management ===== */
+.window-list {
+  spacing: var(--kuios-spacing-xs);
+  padding: var(--kuios-spacing-xs);
+}
+
+.window-list-item {
+  border-radius: var(--kuios-radius-md);
+  padding: 6px 12px;
+  transition: all var(--kuios-transition-fast);
+}
+
+.window-list-item:hover {
+  background-color: var(--kuios-bg-hover);
+}
+
+.window-list-item:active {
+  background-color: var(--kuios-accent-blue);
+  color: var(--kuios-text-primary);
+}
+
+.window-list-item-title {
+  color: var(--kuios-text-secondary);
+  font-weight: 500;
+  font-size: 13px;
+}
+
+.window-list-item:active .window-list-item-title {
+  color: var(--kuios-text-primary);
+}
+
+.window-list-item-demands-attention {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 107, 107, 0.6); }
+  50% { box-shadow: 0 0 0 8px rgba(255, 107, 107, 0); }
+}
+
+/* ===== App Switcher (Alt+Tab) ===== */
+.switcher {
+  background-color: transparent;
+}
+
+.switcher-list {
+  background-color: var(--kuios-bg-card);
+  border: 1px solid var(--kuios-border);
+  border-radius: var(--kuios-radius-xl);
+  box-shadow: var(--kuios-shadow-lg);
+  padding: var(--kuios-spacing-md);
+  spacing: var(--kuios-spacing-sm);
+}
+
+.switcher-list-item {
+  border-radius: var(--kuios-radius-md);
+  padding: var(--kuios-spacing-sm) var(--kuios-spacing-md);
+  transition: all var(--kuios-transition-fast);
+}
+
+.switcher-list-item:selected {
+  background-color: var(--kuios-bg-hover);
+}
+
+.switcher-list-item-icon {
+  icon-size: 36px;
+  padding: 4px;
+}
+
+.switcher-list-item-label {
+  color: var(--kuios-text-primary);
+  font-weight: 500;
+  font-size: 13px;
+}
+
+.switcher-arrow {
+  color: var(--kuios-accent-blue);
+  icon-size: 24px;
+}
+
+/* ===== Modal Dialogs ===== */
+.modal-dialog {
+  background-color: var(--kuios-bg-card);
+  border: 1px solid var(--kuios-border);
+  border-radius: var(--kuios-radius-xl);
+  box-shadow: var(--kuios-shadow-lg);
+  padding: var(--kuios-spacing-xl);
+}
+
+.modal-dialog-button-box {
+  spacing: var(--kuios-spacing-md);
+  margin-top: var(--kuios-spacing-lg);
+}
+
+.modal-dialog-button {
+  border-radius: var(--kuios-radius-md);
+  padding: 10px 24px;
+  font-weight: 500;
+  font-size: 13px;
+  transition: all var(--kuios-transition-fast);
+}
+
+.modal-dialog-button:default {
+  background: var(--kuios-gradient-primary);
+  color: var(--kuios-text-primary);
+  border: none;
+  box-shadow: var(--kuios-shadow-glow);
+}
+
+.modal-dialog-button:default:hover {
+  box-shadow: var(--kuios-shadow-glow), var(--kuios-shadow-md);
+  transform: translateY(-1px);
+}
+
+.modal-dialog-button:default:active {
+  transform: translateY(0);
+}
+
+.modal-dialog-button:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--kuios-accent-blue);
+}
+
+.modal-dialog-button:not(:default) {
+  background-color: var(--kuios-bg-secondary);
+  color: var(--kuios-text-secondary);
+  border: 1px solid var(--kuios-border);
+}
+
+.modal-dialog-button:not(:default):hover {
+  background-color: var(--kuios-bg-hover);
+  color: var(--kuios-text-primary);
+  border-color: var(--kuios-border-light);
+}
+
+/* ===== On-Screen Keyboard ===== */
+.onboard-key {
+  background-color: var(--kuios-bg-secondary);
+  border: 1px solid var(--kuios-border);
+  border-radius: var(--kuios-radius-md);
+  color: var(--kuios-text-primary);
+  font-size: 16px;
+}
+
+.onboard-key:hover {
+  background-color: var(--kuios-bg-hover);
+}
+
+.onboard-key:active {
+  background-color: var(--kuios-accent-blue);
+  border-color: var(--kuios-accent-blue);
+}
+
+.onboard-special-key {
+  background-color: var(--kuios-bg-tertiary);
+}
+
+.onboard-special-key:hover {
+  background-color: var(--kuios-bg-active);
+}
+
+/* ===== Screen Shield (Lock Screen) ===== */
+.screen-shield {
+  background-color: rgba(10, 10, 26, 0.95);
+}
+
+.screen-shield-clock {
+  color: var(--kuios-text-primary);
+  font-weight: 300;
+  font-size: 72px;
+}
+
+.screen-shield-date {
+  color: var(--kuios-text-secondary);
+  font-size: 18px;
+  margin-top: 8px;
+}
+
+.screen-shield-notifications {
+  color: var(--kuios-text-muted);
+  font-size: 14px;
+  margin-top: 16px;
+}
+
+/* ===== OSD (Volume/Brightness) ===== */
+.osd-window {
+  background-color: var(--kuios-bg-card);
+  border: 1px solid var(--kuios-border);
+  border-radius: var(--kuios-radius-xl);
+  box-shadow: var(--kuios-shadow-lg);
+  padding: var(--kuios-spacing-xl);
+  min-width: 300px;
+}
+
+.osd-level-bar {
+  background-color: var(--kuios-bg-secondary);
+  border-radius: var(--kuios-radius-full);
+  height: 8px;
+  margin: var(--kuios-spacing-md) var(--kuios-spacing-lg);
+}
+
+.osd-level-bar-fill {
+  background: var(--kuios-gradient-primary);
+  border-radius: var(--kuios-radius-full);
+  height: 8px;
+  box-shadow: var(--kuios-shadow-glow);
+}
+
+.osd-label {
+  color: var(--kuios-text-primary);
+  font-weight: 500;
+  font-size: 14px;
+  text-align: center;
+}
+
+/* ===== Tooltips ===== */
+.tooltip {
+  background-color: var(--kuios-bg-tertiary);
+  border: 1px solid var(--kuios-border);
+  border-radius: var(--kuios-radius-md);
+  padding: 8px 12px;
+  box-shadow: var(--kuios-shadow-md);
+  color: var(--kuios-text-primary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* ===== Popover Menus ===== */
+.popup-menu {
+  background-color: var(--kuios-bg-card);
+  border: 1px solid var(--kuios-border);
+  border-radius: var(--kuios-radius-lg);
+  box-shadow: var(--kuios-shadow-lg);
+  padding: var(--kuios-spacing-sm);
+}
+
+.popup-menu-item {
+  border-radius: var(--kuios-radius-sm);
+  padding: 8px 16px;
+  color: var(--kuios-text-primary);
+  font-size: 13px;
+  transition: background-color var(--kuios-transition-fast);
+}
+
+.popup-menu-item:hover,
+.popup-menu-item:selected {
+  background-color: var(--kuios-bg-hover);
+}
+
+.popup-menu-item:insensitive {
+  color: var(--kuios-text-disabled);
+}
+
+.popup-menu-arrow {
+  color: var(--kuios-text-muted);
+}
+
+.popup-separator-menu-item {
+  height: 1px;
+  background-color: var(--kuios-border);
+  margin: var(--kuios-spacing-xs) var(--kuios-spacing-md);
+}
+
+.popup-sub-menu {
+  background-color: var(--kuios-bg-secondary);
+  border-radius: var(--kuios-radius-md);
+  margin: var(--kuios-spacing-xs);
+  padding: var(--kuios-spacing-xs);
+}
+
+/* ===== Workspace Switcher Popup ===== */
+.workspace-switcher {
+  spacing: var(--kuios-spacing-md);
+}
+
+.workspace-switcher-group {
+  spacing: var(--kuios-spacing-sm);
+}
+
+.workspace-button {
+  background-color: var(--kuios-bg-secondary);
+  border: 2px solid var(--kuios-border);
+  border-radius: var(--kuios-radius-md);
+  padding: var(--kuios-spacing-md);
+  min-width: 120px;
+  min-height: 80px;
+  transition: all var(--kuios-transition-normal);
+}
+
+.workspace-button:hover {
+  border-color: var(--kuios-accent-blue);
+  box-shadow: var(--kuios-shadow-glow);
+}
+
+.workspace-button:focus {
+  border-color: var(--kuios-accent-blue);
+  box-shadow: 0 0 0 3px var(--kuios-accent-blue);
+}
+
+.workspace-button:active {
+  background-color: var(--kuios-accent-blue);
+  border-color: var(--kuios-accent-blue);
+}
+
+.workspace-button-label {
+  color: var(--kuios-text-primary);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+/* ===== User Menu ===== */
+.user-menu {
+  padding: var(--kuios-spacing-sm);
+}
+
+.user-menu-item {
+  border-radius: var(--kuios-radius-md);
+  padding: 10px 16px;
+}
+
+.user-menu-item:hover {
+  background-color: var(--kuios-bg-hover);
+}
+
+.user-menu-username {
+  color: var(--kuios-text-primary);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.user-menu-userhost {
+  color: var(--kuios-text-muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+/* ===== Screen Keyboard Button ===== */
+.keyboard-layout {
+  padding: 4px 8px;
+  border-radius: var(--kuios-radius-sm);
+}
+
+.keyboard-layout:hover {
+  background-color: var(--kuios-bg-hover);
+}
+
+/* ===== Extensions (KuiOS specific) ===== */
+.kuios-ai-indicator {
+  color: var(--kuios-accent-teal);
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: var(--kuios-radius-full);
+  background-color: rgba(0, 212, 170, 0.1);
+  border: 1px solid rgba(0, 212, 170, 0.3);
+}
+
+.kuios-ai-indicator.running {
+  animation: kuios-pulse 2s ease-in-out infinite;
+}
+
+@keyframes kuios-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(0, 212, 170, 0.4); }
+  50% { box-shadow: 0 0 0 8px rgba(0, 212, 170, 0); }
+}
+
+.kuios-model-badge {
+  background: var(--kuios-gradient-primary);
+  color: var(--kuios-text-primary);
+  padding: 2px 8px;
+  border-radius: var(--kuios-radius-full);
+  font-size: 11px;
+  font-weight: 600;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+/* ===== Scrollbars ===== */
+.scrollbar {
+  background-color: transparent;
+}
+
+.scrollbar-slider {
+  background-color: var(--kuios-border-light);
+  border-radius: var(--kuios-radius-full);
+  min-width: 8px;
+  min-height: 8px;
+  margin: 4px;
+  transition: background-color var(--kuios-transition-fast);
+}
+
+.scrollbar-slider:hover {
+  background-color: var(--kuios-accent-blue);
+}
+
+.scrollbar-slider:active {
+  background-color: var(--kuios-accent-blue-hover);
+}
+
+/* ===== Check/Radio Boxes ===== */
+.check-box,
+.radio-box {
+  border: 2px solid var(--kuios-border);
+  border-radius: var(--kuios-radius-sm);
+  background-color: var(--kuios-bg-secondary);
+  color: var(--kuios-accent-blue);
+  width: 20px;
+  height: 20px;
+}
+
+.check-box:checked,
+.radio-box:checked {
+  border-color: var(--kuios-accent-blue);
+  background-color: var(--kuios-accent-blue);
+  color: var(--kuios-text-primary);
+}
+
+.check-box:focus,
+.radio-box:focus {
+  box-shadow: 0 0 0 3px rgba(74, 144, 217, 0.3);
+}
+
+.check-box:hover,
+.radio-box:hover {
+  border-color: var(--kuios-border-light);
+}
+
+/* ===== Sliders ===== */
+.slider {
+  height: 6px;
+  background-color: var(--kuios-bg-secondary);
+  border-radius: var(--kuios-radius-full);
+}
+
+.slider-track {
+  background-color: transparent;
+}
+
+.slider-track-fill {
+  background: var(--kuios-gradient-primary);
+  border-radius: var(--kuios-radius-full);
+  height: 6px;
+}
+
+.slider-handle {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--kuios-radius-full);
+  background-color: var(--kuios-text-primary);
+  border: 2px solid var(--kuios-accent-blue);
+  box-shadow: var(--kuios-shadow-md);
+  transition: all var(--kuios-transition-fast);
+}
+
+.slider-handle:hover {
+  transform: scale(1.2);
+  box-shadow: var(--kuios-shadow-glow), var(--kuios-shadow-md);
+}
+
+.slider-handle:focus {
+  box-shadow: 0 0 0 4px rgba(74, 144, 217, 0.3);
+}
+
+/* ===== Switch/Toggle ===== */
+.toggle-switch {
+  width: 52px;
+  height: 28px;
+  border-radius: var(--kuios-radius-full);
+  background-color: var(--kuios-bg-secondary);
+  border: 2px solid var(--kuios-border);
+  transition: all var(--kuios-transition-normal);
+}
+
+.toggle-switch:checked {
+  background: var(--kuios-gradient-primary);
+  border-color: var(--kuios-accent-blue);
+  box-shadow: var(--kuios-shadow-glow);
+}
+
+.toggle-switch:focus {
+  box-shadow: 0 0 0 3px rgba(74, 144, 217, 0.3);
+}
+
+.toggle-switch-slider {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--kuios-radius-full);
+  background-color: var(--kuios-text-primary);
+  box-shadow: var(--kuios-shadow-md);
+  transition: transform var(--kuios-transition-normal);
+}
+
+/* ===== End of KuiOS Theme ===== */

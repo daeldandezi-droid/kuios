@@ -240,6 +240,44 @@ KuiOS includes three kernel patches (in `kernel/`):
 - **eBPF** audit on inference syscalls
 - **Verified Boot** via signed UKI
 
+## Thanks & Acknowledgments
+
+KuiOS stands on the shoulders of giants. Special thanks to:
+
+| Project | Contribution |
+|---------|--------------|
+| **Linux Kernel** | Foundation — Torvalds et al. |
+| **NixOS** | Reproducible build system, flakes |
+| **GNOME** | Desktop environment (GTK, Shell, Apps) |
+| **adw-gtk3** | Beautiful dark theme (Laszlo Papp) |
+| **llama.cpp** | CPU/NPU/GPU inference (Georgi Gerganov) |
+| **ONNX Runtime** | Cross-platform ML inference (Microsoft) |
+| **EROFS** | Read-only compressed filesystem (Huawei) |
+| **F2FS** | Flash-friendly filesystem (Samsung) |
+| **OverlayFS** | Union mount filesystem |
+| **Rust** | Memory-safe systems language |
+| **Cargo** | Rust package manager |
+| **systemd** | Init, services, boot |
+| **GRUB** | Bootloader with theme support |
+| **Plymouth** | Boot splash |
+| **Intel** | NPU/Xe drivers, open source firmware |
+| **Mesa** | OpenGL/Vulkan drivers |
+| **PipeWire** | Audio/video routing |
+| **NetworkManager** | Network management |
+| **iwd** | WiFi daemon |
+| **ZRAM** | Compressed RAM swap |
+| **Landlock** | Unprivileged sandboxing |
+| **fsverity / IMA/EVM** | Filesystem integrity |
+| **SBI / EDK II** | UEFI/Secure Boot |
+| **FontAwesome / Noto Fonts** | Icons & international fonts |
+| **Inter / JetBrains Mono** | UI & mono fonts |
+| **Starship** | Shell prompt |
+| **bat / fd / ripgrep / fzf / eza** | Modern CLI tools |
+
+And to the **open source community** — every bug report, patch, and discussion makes this possible.
+
+---
+
 ## License
 
 GPL-3.0-or-later — see individual files for details.

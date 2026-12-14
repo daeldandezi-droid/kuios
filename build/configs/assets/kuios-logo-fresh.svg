@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Fresh & Soda gradient palette -->
+    <linearGradient id="freshSoda" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#00d4aa"/>   <!-- Mint -->
+      <stop offset="25%" style="stop-color:#00c9b8"/>  <!-- Teal -->
+      <stop offset="50%" style="stop-color:#4a90d9"/>  <!-- Sky blue -->
+      <stop offset="75%" style="stop-color:#6a5acd"/>  <!-- Lavender -->
+      <stop offset="100%" style="stop-color:#a855f7"/> <!-- Purple -->
+    </linearGradient>
+
+    <linearGradient id="sodaPop" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#ff6b6b"/>   <!-- Coral -->
+      <stop offset="30%" style="stop-color:#ff9f43"/>  <!-- Orange soda -->
+      <stop offset="60%" style="stop-color:#ffd93d"/>  <!-- Lemon -->
+      <stop offset="100%" style="stop-color:#00d4aa"/> <!-- Mint -->
+    </linearGradient>
+
+    <radialGradient id="glowMint" cx="50%" cy="40%" r="60%" fx="50%" fy="35%">
+      <stop offset="0%" style="stop-color:#00d4aa;stop-opacity:0.25"/>
+      <stop offset="50%" style="stop-color:#00c9b8;stop-opacity:0.1"/>
+      <stop offset="100%" style="stop-color:#0a0a1a;stop-opacity:0"/>
+    </radialGradient>
+
+    <radialGradient id="glowCoral" cx="70%" cy="70%" r="40%" fx="70%" fy="70%">
+      <stop offset="0%" style="stop-color:#ff6b6b;stop-opacity:0.18"/>
+      <stop offset="100%" style="stop-color:#ff9f43;stop-opacity:0"/>
+    </radialGradient>
+
+    <filter id="freshGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feColorMatrix type="matrix" values="
+        1 0 0 0 0
+        0 1 0 0 0
+        0 0 1 0 0
+        0 0 0 0.4 0
+      "/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <filter id="sodaBubbles" x="-20%" y="-20%" width="140%" height="140%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.4" numOctaves="3" result="noise"/>
+      <feColorMatrix type="saturate" values="0"/>
+      <feComponentTransfer>
+        <feFuncA type="table" tableValues="0 0.15"/>
+      </feComponentTransfer>
+      <feBlend in="SourceGraphic" in2="noise" mode="screen"/>
+    </filter>
+
+    <!-- Apple-style leaf gradient -->
+    <linearGradient id="leafGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#00d4aa"/>
+      <stop offset="100%" style="stop-color:#00a080"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Dark background (for preview) -->
+  <rect width="512" height="512" fill="#0a0a1a"/>
+
+  <!-- Subtle glow orbs -->
+  <ellipse cx="256" cy="180" rx="180" ry="120" fill="url(#glowMint)" filter="url(#sodaBubbles)"/>
+  <ellipse cx="380" cy="380" rx="120" ry="80" fill="url(#glowCoral)"/>
+
+  <!-- Main Apple silhouette (clean, modern) -->
+  <g transform="translate(256, 256)" filter="url(#freshGlow)">
+    <!-- Apple body -->
+    <path d="
+      M 0 -140
+      C 70 -140, 120 -90, 120 -20
+      C 120 50, 70 100, 0 100
+      C -70 100, -120 50, -120 -20
+      C -120 -90, -70 -140, 0 -140
+      Z
+    " fill="url(#freshSoda)" stroke="none"/>
+
+    <!-- Apple bite (right side) -->
+    <path d="
+      M 45 -60
+      C 70 -60, 80 -30, 80 0
+      C 80 30, 70 60, 45 60
+      C 20 60, 10 30, 10 0
+      C 10 -30, 20 -60, 45 -60
+      Z
+    " fill="#0a0a1a"/>
+
+    <!-- Leaf (top right, fresh mint) -->
+    <path d="
+      M 15 -140
+      C 35 -150, 55 -130, 60 -110
+      C 65 -90, 50 -85, 25 -115
+      C 10 -125, 5 -135, 15 -140
+      Z
+    " fill="url(#leafGrad)" transform="rotate(-25)"/>
+
+    <!-- Stem -->
+    <path d="
+      M -3 -135
+      C -2 -138, 0 -142, 2 -145
+      C 4 -142, 6 -138, 8 -135
+    " fill="none" stroke="#3a4a5a" stroke-width="3" stroke-linecap="round"/>
+
+    <!-- Fresh highlight (top-left curve) -->
+    <path d="
+      M -50 -110
+      C -30 -120, -10 -100, 0 -90
+    " fill="none" stroke="rgba(255,255,255,0.3)" stroke-width="2" stroke-linecap="round"/>
+
+    <!-- Soda bubble accents -->
+    <g fill="url(#sodaPop)" opacity="0.9">
+      <circle cx="-70" cy="-50" r="8">
+        <animate attributeName="r" values="6;10;6" dur="2s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="0.6;1;0.6" dur="2s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="70" cy="-50" r="6">
+        <animate attributeName="r" values="4;8;4" dur="1.5s" repeatCount="indefinite" begin="0.3s"/>
+        <animate attributeName="opacity" values="0.5;1;0.5" dur="1.5s" repeatCount="indefinite" begin="0.3s"/>
+      </circle>
+      <circle cx="-40" cy="20" r="5">
+        <animate attributeName="r" values="3;7;3" dur="1.8s" repeatCount="indefinite" begin="0.6s"/>
+        <animate attributeName="opacity" values="0.4;0.9;0.4" dur="1.8s" repeatCount="indefinite" begin="0.6s"/>
+      </circle>
+      <circle cx="50" cy="30" r="4">
+        <animate attributeName="r" values="2;6;2" dur="2.2s" repeatCount="indefinite" begin="0.9s"/>
+        <animate attributeName="opacity" values="0.3;0.8;0.3" dur="2.2s" repeatCount="indefinite" begin="0.9s"/>
+      </circle>
+      <circle cx="0" cy="60" r="7">
+        <animate attributeName="r" values="5;9;5" dur="1.6s" repeatCount="indefinite" begin="1.2s"/>
+        <animate attributeName="opacity" values="0.5;1;0.5" dur="1.6s" repeatCount="indefinite" begin="1.2s"/>
+      </circle>
+    </g>
+  </g>
+
+  <!-- KuiOS Text -->
+  <g transform="translate(256, 410)">
+    <!-- Main text -->
+    <text x="0" y="0" text-anchor="middle"
+          font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', sans-serif"
+          font-size="52" font-weight="700" letter-spacing="2" fill="url(#freshSoda)">
+      KuiOS
+    </text>
+
+    <!-- Version badge -->
+    <text x="0" y="32" text-anchor="middle"
+          font-family="'SF Mono', 'JetBrains Mono', monospace"
+          font-size="14" font-weight="500" letter-spacing="1.5" fill="#6a7a9a">
+      Version 1.0.0
+    </text>
+
+    <!-- Tagline -->
+    <text x="0" y="56" text-anchor="middle"
+          font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', sans-serif"
+          font-size="13" font-weight="400" letter-spacing="0.5" fill="#4a5a7a">
+      Fresh • Soda • AI-First
+    </text>
+  </g>
+
+  <!-- Decorative soda ring (subtle) -->
+  <circle cx="256" cy="256" r="200" fill="none" stroke="url(#sodaPop)" stroke-width="1" opacity="0.15">
+    <animateTransform attributeName="transform" type="rotate" from="0 256 256" to="360 256 256" dur="60s" repeatCount="indefinite"/>
+  </circle>
+</svg>
